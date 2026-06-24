@@ -10,7 +10,6 @@ import {
   ArrowUpDown,
   PlusCircle,
   PiggyBank,
-  Car,
   Calendar,
   Loader2,
   AlertCircle,
@@ -143,13 +142,10 @@ export default function DashboardPage() {
   const currentMonth = now.getMonth() + 1
   const currentMonthStr = `${currentYear}-${String(currentMonth).padStart(2, "0")}`
 
-  // Saldo Geral (Histórico total: receitas - despesas)
-  const saldoGeral = React.useMemo(() => {
-    return transactions.reduce((acc, t) => {
-      if (t.type === "income") return acc + Number(t.amount)
-      return acc - Number(t.amount)
-    }, 0)
-  }, [transactions])
+  // Calcular mês seguinte (para despesas que vencem no início do próximo mês)
+  const nextMonthDate = new Date(currentYear, currentMonth) // month is 0-indexed, so currentMonth = next month
+  const nextMonthStr = `${nextMonthDate.getFullYear()}-${String(nextMonthDate.getMonth() + 1).padStart(2, "0")}`
+  const nextMonthName = nextMonthDate.toLocaleString("pt-BR", { month: "long" })
 
   // Receita Total do Mês Atual
   const receitaMes = React.useMemo(() => {
@@ -165,8 +161,19 @@ export default function DashboardPage() {
       .reduce((acc, t) => acc + Number(t.amount), 0)
   }, [transactions, currentMonthStr])
 
-  // Saldo do Mês Atual
+  // Despesas do Próximo Mês (contas pagas com a receita do mês atual)
+  const despesaProxMes = React.useMemo(() => {
+    return transactions
+      .filter((t) => t.type === "expense" && t.transaction_date.startsWith(nextMonthStr))
+      .reduce((acc, t) => acc + Number(t.amount), 0)
+  }, [transactions, nextMonthStr])
+
+  // Saldo do Mês Atual (receita - despesas do mês)
   const saldoMes = receitaMes - despesaMes
+
+  // Saldo Projetado: receita deste mês - despesas deste mês - despesas do mês seguinte
+  // Representa o que realmente sobra após pagar as contas do próximo mês
+  const saldoProjetado = receitaMes - despesaMes - despesaProxMes
 
   // Valores de Metas Específicas
   const reservaEmergencia = React.useMemo(() => {
@@ -174,10 +181,6 @@ export default function DashboardPage() {
     return goal ? Number(goal.current_amount) : 0
   }, [goals])
 
-  const manutencaoCarro = React.useMemo(() => {
-    const goal = goals.find((g) => g.title.toLowerCase().includes("carro") || g.title.toLowerCase().includes("punto"))
-    return goal ? Number(goal.current_amount) : 0
-  }, [goals])
 
   // 2. Gráfico Mensal de Receitas e Despesas (últimos 6 meses)
   const chartData = React.useMemo(() => {
@@ -255,17 +258,17 @@ export default function DashboardPage() {
       </div>
 
       {/* Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
-        {/* Card: Saldo Atual */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4">
+        {/* Card: Saldo do Mês */}
         <Card className="border-neutral-800 bg-neutral-900/30 backdrop-blur-md relative overflow-hidden">
-          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-purple-500 to-pink-500" />
+          <div className={`absolute top-0 left-0 right-0 h-1 ${saldoMes >= 0 ? "bg-gradient-to-r from-purple-500 to-pink-500" : "bg-red-500"}`} />
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-semibold text-neutral-400 uppercase tracking-wider">Saldo Geral</CardTitle>
+            <CardTitle className="text-[10px] font-semibold text-neutral-400 uppercase tracking-wider">Saldo do Mês</CardTitle>
             <DollarSign className="h-4 w-4 text-purple-400" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-white">{formatCurrency(saldoGeral)}</div>
-            <p className="text-neutral-500 text-[10px] mt-1">Saldo acumulado geral</p>
+            <div className={`text-xl lg:text-2xl font-bold ${saldoMes >= 0 ? "text-white" : "text-rose-400"}`}>{formatCurrency(saldoMes)}</div>
+            <p className="text-neutral-500 text-[10px] mt-1">Receitas − Despesas de {now.toLocaleString("pt-BR", { month: "long" })}</p>
           </CardContent>
         </Card>
 
@@ -273,11 +276,11 @@ export default function DashboardPage() {
         <Card className="border-neutral-800 bg-neutral-900/30 backdrop-blur-md relative overflow-hidden">
           <div className="absolute top-0 left-0 right-0 h-1 bg-emerald-500" />
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-semibold text-neutral-400 uppercase tracking-wider">Receitas do Mês</CardTitle>
+            <CardTitle className="text-[10px] font-semibold text-neutral-400 uppercase tracking-wider">Receitas do Mês</CardTitle>
             <TrendingUp className="h-4 w-4 text-emerald-400" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-white">{formatCurrency(receitaMes)}</div>
+            <div className="text-xl lg:text-2xl font-bold text-white">{formatCurrency(receitaMes)}</div>
             <p className="text-neutral-500 text-[10px] mt-1">Entradas em {now.toLocaleString("pt-BR", { month: "long" })}</p>
           </CardContent>
         </Card>
@@ -286,12 +289,25 @@ export default function DashboardPage() {
         <Card className="border-neutral-800 bg-neutral-900/30 backdrop-blur-md relative overflow-hidden">
           <div className="absolute top-0 left-0 right-0 h-1 bg-rose-500" />
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-semibold text-neutral-400 uppercase tracking-wider">Despesas do Mês</CardTitle>
+            <CardTitle className="text-[10px] font-semibold text-neutral-400 uppercase tracking-wider">Despesas do Mês</CardTitle>
             <TrendingDown className="h-4 w-4 text-rose-400" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-white">{formatCurrency(despesaMes)}</div>
+            <div className="text-xl lg:text-2xl font-bold text-white">{formatCurrency(despesaMes)}</div>
             <p className="text-neutral-500 text-[10px] mt-1">Saídas em {now.toLocaleString("pt-BR", { month: "long" })}</p>
+          </CardContent>
+        </Card>
+
+        {/* Card: Despesas Próximo Mês */}
+        <Card className="border-neutral-800 bg-neutral-900/30 backdrop-blur-md relative overflow-hidden">
+          <div className="absolute top-0 left-0 right-0 h-1 bg-orange-500" />
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-[10px] font-semibold text-neutral-400 uppercase tracking-wider">Despesas Próx. Mês</CardTitle>
+            <Calendar className="h-4 w-4 text-orange-400" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-xl lg:text-2xl font-bold text-white">{formatCurrency(despesaProxMes)}</div>
+            <p className="text-neutral-500 text-[10px] mt-1">Contas de {nextMonthName} pagas com este salário</p>
           </CardContent>
         </Card>
 
@@ -299,25 +315,25 @@ export default function DashboardPage() {
         <Card className="border-neutral-800 bg-neutral-900/30 backdrop-blur-md relative overflow-hidden">
           <div className="absolute top-0 left-0 right-0 h-1 bg-amber-500" />
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-semibold text-neutral-400 uppercase tracking-wider">Reserva Guardada</CardTitle>
+            <CardTitle className="text-[10px] font-semibold text-neutral-400 uppercase tracking-wider">Reserva Guardada</CardTitle>
             <PiggyBank className="h-4 w-4 text-amber-400" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-white">{formatCurrency(reservaEmergencia)}</div>
+            <div className="text-xl lg:text-2xl font-bold text-white">{formatCurrency(reservaEmergencia)}</div>
             <p className="text-neutral-500 text-[10px] mt-1">Reserva de Emergência</p>
           </CardContent>
         </Card>
 
-        {/* Card: Manutenção do Carro */}
+        {/* Card: Saldo Projetado */}
         <Card className="border-neutral-800 bg-neutral-900/30 backdrop-blur-md relative overflow-hidden">
-          <div className="absolute top-0 left-0 right-0 h-1 bg-blue-500" />
+          <div className={`absolute top-0 left-0 right-0 h-1 ${saldoProjetado >= 0 ? "bg-gradient-to-r from-cyan-500 to-blue-500" : "bg-red-500"}`} />
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-xs font-semibold text-neutral-400 uppercase tracking-wider">Reserva Carro</CardTitle>
-            <Car className="h-4 w-4 text-blue-400" />
+            <CardTitle className="text-[10px] font-semibold text-neutral-400 uppercase tracking-wider">Saldo Projetado</CardTitle>
+            <ArrowUpDown className="h-4 w-4 text-cyan-400" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-white">{formatCurrency(manutencaoCarro)}</div>
-            <p className="text-neutral-500 text-[10px] mt-1">Fundo Punto Dualogic</p>
+            <div className={`text-xl lg:text-2xl font-bold ${saldoProjetado >= 0 ? "text-cyan-300" : "text-rose-400"}`}>{formatCurrency(saldoProjetado)}</div>
+            <p className="text-neutral-500 text-[10px] mt-1">Sobra após pagar contas de {nextMonthName}</p>
           </CardContent>
         </Card>
       </div>

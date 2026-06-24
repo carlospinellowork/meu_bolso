@@ -291,11 +291,11 @@ export default function TransacoesPage() {
           <h1 className="text-3xl font-extrabold tracking-tight text-white">Movimentações</h1>
           <p className="text-neutral-400 text-sm mt-0.5">Gerencie e acompanhe todos os lançamentos financeiros.</p>
         </div>
-        <div className="flex flex-row items-center gap-2.5 w-full md:w-auto">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
           <Button
             onClick={() => setIsReplicateOpen(true)}
             variant="outline"
-            className="border-neutral-800 bg-neutral-900/60 hover:bg-neutral-800 text-white font-medium flex items-center gap-2 rounded-xl h-10 w-full md:w-auto shrink-0"
+            className="border-neutral-800 bg-neutral-900/60 hover:bg-neutral-800 text-white font-medium flex items-center justify-center gap-2 rounded-xl h-10 w-full sm:w-auto shrink-0"
           >
             <Repeat className="h-4 w-4 text-purple-400" />
             Repetir Mês
@@ -305,7 +305,7 @@ export default function TransacoesPage() {
               setEditingTransaction(null)
               setIsFormOpen(true)
             }}
-            className="bg-purple-600 hover:bg-purple-500 text-white font-medium flex items-center gap-2 rounded-xl shadow-lg shadow-purple-600/10 h-10 w-full md:w-auto shrink-0"
+            className="bg-purple-600 hover:bg-purple-500 text-white font-medium flex items-center justify-center gap-2 rounded-xl shadow-lg shadow-purple-600/10 h-10 w-full sm:w-auto shrink-0"
           >
             <PlusCircle className="h-4.5 w-4.5" />
             Adicionar Lançamento
