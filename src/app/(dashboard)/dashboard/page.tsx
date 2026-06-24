@@ -288,13 +288,55 @@ export default function DashboardPage() {
     return goals.reduce((acc, g) => acc + Number(g.current_amount), 0)
   }, [goals])
 
-  // Dias restantes no mês atual para o gasto diário seguro
+  // Dias restantes até o próximo salário de forma dinâmica
   const diasRestantes = React.useMemo(() => {
     const hoje = new Date()
-    const ultimoDia = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0).getDate()
-    const restante = ultimoDia - hoje.getDate()
-    return restante > 0 ? restante : 1 // Se for o último dia, divide por 1
-  }, [])
+    hoje.setHours(0, 0, 0, 0)
+    
+    // Tenta encontrar a última transação de receita da categoria 'Salário' para descobrir o dia padrão de recebimento
+    const transacoesSalario = transactions.filter(
+      (t) => t.type === "income" && (t.category.toLowerCase().includes("salário") || t.category.toLowerCase().includes("salario"))
+    )
+
+    let diaPagamento = 30 // Padrão dia 30 caso não encontre
+    if (transacoesSalario.length > 0) {
+      // Pega a data da transação mais recente de salário
+      const datasValidas = transacoesSalario
+        .map(t => new Date(t.transaction_date + 'T00:00:00'))
+        .filter(d => !isNaN(d.getTime()))
+      
+      if (datasValidas.length > 0) {
+        // Ordena pela data decrescente e pega o dia da mais recente
+        datasValidas.sort((a, b) => b.getTime() - a.getTime())
+        diaPagamento = datasValidas[0].getDate()
+      }
+    }
+
+    // Calcular quando será o próximo dia do pagamento
+    let anoAlvo = hoje.getFullYear()
+    let mesAlvo = hoje.getMonth() // Mês atual (0-indexed)
+
+    // Se o dia de hoje já passou do dia do pagamento do mês atual, o próximo será no mês seguinte
+    if (hoje.getDate() >= diaPagamento) {
+      mesAlvo += 1
+      if (mesAlvo > 11) {
+        mesAlvo = 0
+        anoAlvo += 1
+      }
+    }
+
+    // Ajusta o dia caso o mês de destino tenha menos dias do que o dia de pagamento desejado (ex: dia 31)
+    const ultimoDiaMesAlvo = new Date(anoAlvo, mesAlvo + 1, 0).getDate()
+    const diaAlvoFinal = Math.min(diaPagamento, ultimoDiaMesAlvo)
+    
+    const dataProximoPagamento = new Date(anoAlvo, mesAlvo, diaAlvoFinal, 0, 0, 0, 0)
+
+    // Diferença em dias
+    const diffTime = dataProximoPagamento.getTime() - hoje.getTime()
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+    
+    return diffDays > 0 ? diffDays : 1
+  }, [transactions])
 
   // Gasto diário seguro
   const gastoDiarioSeguro = React.useMemo(() => {
@@ -731,7 +773,7 @@ export default function DashboardPage() {
                 {formatCurrency(gastoDiarioSeguro)}
               </span>
               <p className="text-[10px] text-neutral-400 mt-1">
-                Calculado dividindo o saldo livre de <strong className="text-cyan-400">{formatCurrency(saldoLivre)}</strong> pelos <strong className="text-neutral-200">{diasRestantes} dias</strong> restantes do mês.
+                Calculado dividindo o saldo livre de <strong className="text-cyan-400">{formatCurrency(saldoLivre)}</strong> pelos <strong className="text-neutral-200">{diasRestantes} dias</strong> restantes até o próximo pagamento.
               </p>
             </div>
             
