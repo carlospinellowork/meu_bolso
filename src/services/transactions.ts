@@ -31,15 +31,18 @@ export const transactionService = {
   },
 
   async createTransaction(
-    transaction: Omit<Transaction, 'id' | 'user_id' | 'created_at'>,
+    transaction: Omit<Transaction, 'id' | 'user_id' | 'created_at'> & { is_recurring?: boolean; repeat_months?: number },
     repeatMonths?: number
   ) {
     const supabase = createClient()
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) throw new Error('Não autenticado')
 
+    // Desestruturar para remover chaves que não existem no banco de dados do Supabase
+    const { is_recurring, repeat_months, ...cleanTransaction } = transaction
+
     const transactionsToInsert = []
-    const baseDate = new Date(transaction.transaction_date + 'T00:00:00')
+    const baseDate = new Date(cleanTransaction.transaction_date + 'T00:00:00')
 
     const numMonths = repeatMonths && repeatMonths > 1 ? repeatMonths : 1
 
@@ -49,10 +52,10 @@ export const transactionService = {
       const nextDateStr = nextDate.toISOString().split('T')[0]
 
       transactionsToInsert.push({
-        ...transaction,
+        ...cleanTransaction,
         user_id: user.id,
         transaction_date: nextDateStr,
-        description: numMonths > 1 ? `${transaction.description} (${i + 1}/${numMonths})` : transaction.description,
+        description: numMonths > 1 ? `${cleanTransaction.description} (${i + 1}/${numMonths})` : cleanTransaction.description,
       })
     }
 
@@ -65,11 +68,16 @@ export const transactionService = {
     return data[0] as Transaction
   },
 
-  async updateTransaction(id: string, transaction: Partial<Omit<Transaction, 'id' | 'user_id' | 'created_at'>>) {
+  async updateTransaction(
+    id: string,
+    transaction: Partial<Omit<Transaction, 'id' | 'user_id' | 'created_at'> & { is_recurring?: boolean; repeat_months?: number }>
+  ) {
     const supabase = createClient()
+    const { is_recurring, repeat_months, ...cleanTransaction } = transaction
+
     const { data, error } = await supabase
       .from('transactions')
-      .update(transaction)
+      .update(cleanTransaction)
       .eq('id', id)
       .select()
       .single()
