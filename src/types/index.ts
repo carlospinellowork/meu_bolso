@@ -38,3 +38,12 @@ export const CATEGORIES = [
 ] as const;
 
 export type Category = typeof CATEGORIES[number];
+
+export interface Allocation {
+  id: string;
+  user_id: string;
+  description: string;
+  amount: number;
+  month: string; // Formato YYYY-MM
+  created_at: string;
+}

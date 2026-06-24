@@ -81,3 +81,42 @@ CREATE POLICY "Usuários podem excluir suas próprias metas"
 CREATE INDEX IF NOT EXISTS idx_transactions_user_date ON public.transactions(user_id, transaction_date);
 CREATE INDEX IF NOT EXISTS idx_transactions_category ON public.transactions(user_id, category);
 CREATE INDEX IF NOT EXISTS idx_goals_user ON public.goals(user_id);
+
+
+-- 4. TABELA DE ALOCAÇÕES DO SALDO (ALLOCATIONS)
+-- Para o usuário planejar como vai gastar o saldo projetado
+CREATE TABLE IF NOT EXISTS public.allocations (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    description TEXT NOT NULL,
+    amount NUMERIC(12, 2) NOT NULL,
+    month TEXT NOT NULL, -- Formato YYYY-MM
+    created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
+);
+
+-- Habilitar RLS (Row Level Security)
+ALTER TABLE public.allocations ENABLE ROW LEVEL SECURITY;
+
+-- Políticas de RLS para a tabela allocations
+CREATE POLICY "Usuários podem visualizar apenas suas próprias alocações"
+    ON public.allocations
+    FOR SELECT
+    USING (auth.uid() = user_id);
+
+CREATE POLICY "Usuários podem inserir suas próprias alocações"
+    ON public.allocations
+    FOR INSERT
+    WITH CHECK (auth.uid() = user_id);
+
+CREATE POLICY "Usuários podem atualizar suas próprias alocações"
+    ON public.allocations
+    FOR UPDATE
+    USING (auth.uid() = user_id)
+    WITH CHECK (auth.uid() = user_id);
+
+CREATE POLICY "Usuários podem excluir suas próprias alocações"
+    ON public.allocations
+    FOR DELETE
+    USING (auth.uid() = user_id);
+
+CREATE INDEX IF NOT EXISTS idx_allocations_user_month ON public.allocations(user_id, month);

@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import {
   TrendingUp,
   TrendingDown,
@@ -15,7 +15,12 @@ import {
   AlertCircle,
   ShieldCheck,
   Download,
-  Upload
+  Upload,
+  Wallet,
+  Trash2,
+  Edit2,
+  Check,
+  X
 } from "lucide-react"
 import {
   ResponsiveContainer,
@@ -29,14 +34,23 @@ import {
 } from "recharts"
 
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Progress } from "@/components/ui/progress"
 import { transactionService } from "@/services/transactions"
 import { goalService } from "@/services/goals"
+import { allocationService } from "@/services/allocations"
 import { cn, formatCurrency, formatDate } from "@/lib/utils"
+import { Allocation } from "@/types"
 
 export default function DashboardPage() {
   const [mounted, setMounted] = React.useState(false)
   const [isRestoring, setIsRestoring] = React.useState(false)
+  const [newAllocDesc, setNewAllocDesc] = React.useState("")
+  const [newAllocAmount, setNewAllocAmount] = React.useState("")
+  const [editingAlloc, setEditingAlloc] = React.useState<Allocation | null>(null)
+  const [editDesc, setEditDesc] = React.useState("")
+  const [editAmount, setEditAmount] = React.useState("")
   const queryClient = useQueryClient()
   const fileInputRef = React.useRef<HTMLInputElement>(null)
 
@@ -51,10 +65,11 @@ export default function DashboardPage() {
   const handleExportBackup = () => {
     try {
       const backupData = {
-        version: "1.0",
+        version: "1.1",
         backupDate: new Date().toISOString(),
         transactions,
-        goals
+        goals,
+        allocations
       }
       
       const jsonString = JSON.stringify(backupData, null, 2)
@@ -100,6 +115,7 @@ export default function DashboardPage() {
         // Limpar dados existentes no Supabase
         await transactionService.clearAllTransactions()
         await goalService.clearAllGoals()
+        await allocationService.clearAllAllocations()
 
         // Importar dados do backup
         if (parsed.transactions.length > 0) {
@@ -108,10 +124,14 @@ export default function DashboardPage() {
         if (parsed.goals.length > 0) {
           await goalService.importGoals(parsed.goals)
         }
+        if (parsed.allocations && parsed.allocations.length > 0) {
+          await allocationService.importAllocations(parsed.allocations)
+        }
 
         // Forçar atualização do cache das consultas
         queryClient.invalidateQueries({ queryKey: ["transactions"] })
         queryClient.invalidateQueries({ queryKey: ["goals"] })
+        queryClient.invalidateQueries({ queryKey: ["allocations"] })
 
         alert("Backup restaurado com sucesso!")
       } catch (err: any) {
@@ -135,6 +155,61 @@ export default function DashboardPage() {
     queryKey: ["goals"],
     queryFn: () => goalService.getGoals(),
   })
+
+  // Buscar alocações do mês atual
+  const currentAllocMonth = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`
+  const { data: allocations = [], isLoading: loadingAllocs } = useQuery({
+    queryKey: ["allocations", currentAllocMonth],
+    queryFn: () => allocationService.getAllocations(currentAllocMonth),
+  })
+
+  // Mutations para alocações
+  const createAllocMutation = useMutation({
+    mutationFn: (alloc: { description: string; amount: number; month: string }) =>
+      allocationService.createAllocation(alloc),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["allocations"] })
+      setNewAllocDesc("")
+      setNewAllocAmount("")
+    },
+  })
+
+  const updateAllocMutation = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: { description?: string; amount?: number } }) =>
+      allocationService.updateAllocation(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["allocations"] })
+      setEditingAlloc(null)
+    },
+  })
+
+  const deleteAllocMutation = useMutation({
+    mutationFn: (id: string) => allocationService.deleteAllocation(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["allocations"] })
+    },
+  })
+
+  function handleAddAllocation() {
+    const desc = newAllocDesc.trim()
+    const amt = parseFloat(newAllocAmount)
+    if (!desc || isNaN(amt) || amt <= 0) return
+    createAllocMutation.mutate({ description: desc, amount: amt, month: currentAllocMonth })
+  }
+
+  function handleSaveEditAllocation() {
+    if (!editingAlloc) return
+    const desc = editDesc.trim()
+    const amt = parseFloat(editAmount)
+    if (!desc || isNaN(amt) || amt <= 0) return
+    updateAllocMutation.mutate({ id: editingAlloc.id, data: { description: desc, amount: amt } })
+  }
+
+  function startEditAllocation(alloc: Allocation) {
+    setEditingAlloc(alloc)
+    setEditDesc(alloc.description)
+    setEditAmount(String(alloc.amount))
+  }
 
   // 1. Cálculos de Saldo e Totais
   const now = new Date()
@@ -174,6 +249,15 @@ export default function DashboardPage() {
   // Saldo Projetado: receita deste mês - despesas deste mês - despesas do mês seguinte
   // Representa o que realmente sobra após pagar as contas do próximo mês
   const saldoProjetado = receitaMes - despesaMes - despesaProxMes
+
+  // Total já alocado do planejamento
+  const totalAlocado = React.useMemo(() => {
+    return allocations.reduce((acc, a) => acc + Number(a.amount), 0)
+  }, [allocations])
+
+  // Saldo livre (projetado - alocado)
+  const saldoLivre = saldoProjetado - totalAlocado
+  const percentAlocado = saldoProjetado > 0 ? Math.min((totalAlocado / saldoProjetado) * 100, 100) : 0
 
   // Valores de Metas Específicas
   const reservaEmergencia = React.useMemo(() => {
@@ -216,7 +300,7 @@ export default function DashboardPage() {
     return [...transactions].slice(0, 5)
   }, [transactions])
 
-  const isLoading = loadingTx || loadingGoals
+  const isLoading = loadingTx || loadingGoals || loadingAllocs
 
   if (isLoading) {
     return (
@@ -432,7 +516,164 @@ export default function DashboardPage() {
 
       </div>
 
-      {/* Seção de Backup e Segurança */}
+      {/* Seção: Planejamento do Saldo */}
+      <Card className="border-neutral-800 bg-neutral-900/30 backdrop-blur-md">
+        <CardHeader className="pb-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <CardTitle className="text-lg font-bold text-white flex items-center gap-2">
+                <Wallet className="h-5 w-5 text-cyan-400" />
+                Planejamento do Saldo
+              </CardTitle>
+              <CardDescription className="text-xs text-neutral-400 mt-1">
+                Distribua o saldo projetado de <strong className="text-cyan-300">{formatCurrency(saldoProjetado)}</strong> em gastos planejados para este mês.
+              </CardDescription>
+            </div>
+            <div className="flex flex-col items-end gap-1 shrink-0">
+              <span className={cn("text-lg font-bold", saldoLivre >= 0 ? "text-emerald-400" : "text-rose-400")}>
+                {formatCurrency(saldoLivre)}
+              </span>
+              <span className="text-[10px] text-neutral-500">disponível para uso</span>
+            </div>
+          </div>
+
+          {/* Progress bar */}
+          <div className="mt-4 space-y-1.5">
+            <div className="flex justify-between text-[10px] text-neutral-500">
+              <span>Alocado: {formatCurrency(totalAlocado)}</span>
+              <span>{Math.round(percentAlocado)}%</span>
+            </div>
+            <Progress
+              value={percentAlocado}
+              className="h-2 bg-neutral-800"
+            />
+          </div>
+        </CardHeader>
+
+        <CardContent className="space-y-4">
+          {/* Formulário inline para adicionar item */}
+          <div className="flex flex-col sm:flex-row gap-2">
+            <Input
+              placeholder="O que vai fazer? Ex: Bala, Presente..."
+              value={newAllocDesc}
+              onChange={(e) => setNewAllocDesc(e.target.value)}
+              className="bg-neutral-950 border-neutral-800 text-white placeholder:text-neutral-600 focus:border-cyan-500 flex-1"
+              onKeyDown={(e) => e.key === "Enter" && handleAddAllocation()}
+            />
+            <Input
+              type="number"
+              step="0.01"
+              placeholder="Valor"
+              value={newAllocAmount}
+              onChange={(e) => setNewAllocAmount(e.target.value)}
+              className="bg-neutral-950 border-neutral-800 text-white placeholder:text-neutral-600 focus:border-cyan-500 w-full sm:w-28"
+              onKeyDown={(e) => e.key === "Enter" && handleAddAllocation()}
+            />
+            <Button
+              onClick={handleAddAllocation}
+              disabled={createAllocMutation.isPending || !newAllocDesc.trim() || !newAllocAmount}
+              className="bg-cyan-600 hover:bg-cyan-500 text-white font-medium flex items-center justify-center gap-2 rounded-xl h-10 shrink-0"
+            >
+              {createAllocMutation.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <PlusCircle className="h-4 w-4" />
+              )}
+              Adicionar
+            </Button>
+          </div>
+
+          {/* Lista de alocações */}
+          {allocations.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-8 text-center space-y-2">
+              <Wallet className="h-8 w-8 text-neutral-700" />
+              <p className="text-neutral-500 text-xs max-w-[250px]">
+                Nenhum gasto planejado ainda. Adicione itens acima para planejar como usar o saldo.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-1 max-h-72 overflow-y-auto">
+              {allocations.map((alloc) => (
+                <div
+                  key={alloc.id}
+                  className="flex items-center justify-between py-2.5 px-3 rounded-lg hover:bg-neutral-800/30 transition-colors group border border-transparent hover:border-neutral-800"
+                >
+                  {editingAlloc?.id === alloc.id ? (
+                    /* Modo de edição inline */
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full">
+                      <Input
+                        value={editDesc}
+                        onChange={(e) => setEditDesc(e.target.value)}
+                        className="bg-neutral-950 border-neutral-700 text-white text-sm h-8 flex-1"
+                        onKeyDown={(e) => e.key === "Enter" && handleSaveEditAllocation()}
+                      />
+                      <Input
+                        type="number"
+                        step="0.01"
+                        value={editAmount}
+                        onChange={(e) => setEditAmount(e.target.value)}
+                        className="bg-neutral-950 border-neutral-700 text-white text-sm h-8 w-full sm:w-24"
+                        onKeyDown={(e) => e.key === "Enter" && handleSaveEditAllocation()}
+                      />
+                      <div className="flex gap-1 shrink-0">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={handleSaveEditAllocation}
+                          disabled={updateAllocMutation.isPending}
+                          className="h-8 w-8 text-emerald-400 hover:text-emerald-300 hover:bg-emerald-950/20"
+                        >
+                          {updateAllocMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => setEditingAlloc(null)}
+                          className="h-8 w-8 text-neutral-400 hover:text-white hover:bg-neutral-800"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    /* Modo de visualização */
+                    <>
+                      <div className="min-w-0 pr-3">
+                        <p className="text-sm font-medium text-white truncate">{alloc.description}</p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-sm font-bold text-cyan-300">
+                          {formatCurrency(Number(alloc.amount))}
+                        </span>
+                        <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => startEditAllocation(alloc)}
+                            className="h-7 w-7 text-neutral-400 hover:text-white hover:bg-neutral-800 rounded-md"
+                          >
+                            <Edit2 className="h-3 w-3" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => deleteAllocMutation.mutate(alloc.id)}
+                            disabled={deleteAllocMutation.isPending}
+                            className="h-7 w-7 text-neutral-400 hover:text-rose-400 hover:bg-rose-950/20 rounded-md"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </Button>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       <Card className="border-neutral-800 bg-neutral-900/30 backdrop-blur-md">
         <CardHeader>
           <CardTitle className="text-lg font-bold text-white flex items-center gap-2">
