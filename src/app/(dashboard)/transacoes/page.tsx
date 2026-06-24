@@ -164,6 +164,9 @@ export default function TransacoesPage() {
       queryClient.invalidateQueries({ queryKey: ["transactions"] })
       setIsFormOpen(false)
     },
+    onError: (err: any) => {
+      alert(`Erro ao criar transação: ${err.message || err}`)
+    }
   })
 
   // Mutação para editar movimentação
@@ -175,6 +178,9 @@ export default function TransacoesPage() {
       setEditingTransaction(null)
       setIsFormOpen(false)
     },
+    onError: (err: any) => {
+      alert(`Erro ao atualizar transação: ${err.message || err}`)
+    }
   })
 
   // Mutação para excluir movimentação
@@ -184,6 +190,9 @@ export default function TransacoesPage() {
       queryClient.invalidateQueries({ queryKey: ["transactions"] })
       setDeleteConfirmId(null)
     },
+    onError: (err: any) => {
+      alert(`Erro ao excluir transação: ${err.message || err}`)
+    }
   })
 
   // Formulário de Repetição Existente
