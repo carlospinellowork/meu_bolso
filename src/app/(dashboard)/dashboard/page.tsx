@@ -20,7 +20,9 @@ import {
   Trash2,
   Edit2,
   Check,
-  X
+  X,
+  Calculator,
+  Coins
 } from "lucide-react"
 import {
   ResponsiveContainer,
@@ -54,6 +56,9 @@ export default function DashboardPage() {
   const [editAmount, setEditAmount] = React.useState("")
   const queryClient = useQueryClient()
   const fileInputRef = React.useRef<HTMLInputElement>(null)
+
+  const [cdiTax, setCdiTax] = React.useState("10.5")
+  const [desiredIncome, setDesiredIncome] = React.useState("1412")
 
   React.useEffect(() => {
     setMounted(true)
@@ -277,6 +282,25 @@ export default function DashboardPage() {
     const goal = goals.find((g) => g.title.toLowerCase().includes("reserva"))
     return goal ? Number(goal.current_amount) : 0
   }, [goals])
+
+  // Total acumulado em todas as metas para comparar com a simulação do CDI
+  const totalPoupadoMetas = React.useMemo(() => {
+    return goals.reduce((acc, g) => acc + Number(g.current_amount), 0)
+  }, [goals])
+
+  // Dias restantes no mês atual para o gasto diário seguro
+  const diasRestantes = React.useMemo(() => {
+    const hoje = new Date()
+    const ultimoDia = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0).getDate()
+    const restante = ultimoDia - hoje.getDate()
+    return restante > 0 ? restante : 1 // Se for o último dia, divide por 1
+  }, [])
+
+  // Gasto diário seguro
+  const gastoDiarioSeguro = React.useMemo(() => {
+    if (saldoLivre <= 0) return 0
+    return saldoLivre / diasRestantes
+  }, [saldoLivre, diasRestantes])
 
 
   // 2. Gráfico Mensal de Receitas e Despesas (últimos 6 meses)
@@ -687,6 +711,110 @@ export default function DashboardPage() {
         </CardContent>
       </Card>
 
+      {/* Seção: Calculadoras Financeiras Inteligentes */}
+      <div className="grid gap-4 md:grid-cols-2">
+        {/* Calculadora 1: Gasto Seguro Diário */}
+        <Card className="border-neutral-800 bg-neutral-900/30 backdrop-blur-md">
+          <CardHeader>
+            <CardTitle className="text-lg font-bold text-white flex items-center gap-2">
+              <Calculator className="h-5 w-5 text-cyan-400" />
+              Gasto Diário Seguro
+            </CardTitle>
+            <CardDescription className="text-xs text-neutral-400">
+              Quanto você pode gastar livremente por dia até o próximo pagamento.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-col gap-1">
+              <span className="text-[10px] text-neutral-500 uppercase tracking-wider">Limite diário sugerido</span>
+              <span className={cn("text-3xl font-black", gastoDiarioSeguro > 0 ? "text-cyan-300" : "text-rose-400")}>
+                {formatCurrency(gastoDiarioSeguro)}
+              </span>
+              <p className="text-[10px] text-neutral-400 mt-1">
+                Calculado dividindo o saldo livre de <strong className="text-cyan-400">{formatCurrency(saldoLivre)}</strong> pelos <strong className="text-neutral-200">{diasRestantes} dias</strong> restantes do mês.
+              </p>
+            </div>
+            
+            <div className="p-3 rounded-lg bg-neutral-950/40 border border-neutral-800/80 text-[10px] text-neutral-400 leading-relaxed">
+              💡 <strong>Dica:</strong> Se mantiver seus gastos extras abaixo desse limite diário, você garante que não ficará sem saldo antes do próximo salário cair!
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Calculadora 2: Simulador de Independência / Rendimento CDI */}
+        <Card className="border-neutral-800 bg-neutral-900/30 backdrop-blur-md">
+          <CardHeader>
+            <CardTitle className="text-lg font-bold text-white flex items-center gap-2">
+              <Coins className="h-5 w-5 text-yellow-400" />
+              Simulador de Rendimento (CDI)
+            </CardTitle>
+            <CardDescription className="text-xs text-neutral-400">
+              Quanto guardar para receber rendimento mensal do CDI.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-[10px] text-neutral-500 block mb-1">Rendimento Alvo (Mensal)</label>
+                <Input
+                  type="number"
+                  value={desiredIncome}
+                  onChange={(e) => setDesiredIncome(e.target.value)}
+                  className="bg-neutral-950 border-neutral-800 text-white text-xs h-8 focus:border-yellow-500"
+                  placeholder="Ex: 1412"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] text-neutral-500 block mb-1">Taxa CDI (% a.a.)</label>
+                <Input
+                  type="number"
+                  step="0.1"
+                  value={cdiTax}
+                  onChange={(e) => setCdiTax(e.target.value)}
+                  className="bg-neutral-950 border-neutral-800 text-white text-xs h-8 focus:border-yellow-500"
+                  placeholder="Ex: 10.5"
+                />
+              </div>
+            </div>
+
+            {/* Resultado do cálculo */}
+            {(() => {
+              const targetInc = parseFloat(desiredIncome) || 1412
+              const cdiAnual = parseFloat(cdiTax) || 10.5
+              
+              // Rendimento líquido aproximado mensal (descontando ~17.5% de imposto de renda médio)
+              const cdiMensalLiquido = (Math.pow(1 + cdiAnual / 100, 1 / 12) - 1) * 0.825
+              const montanteNecessario = cdiMensalLiquido > 0 ? targetInc / cdiMensalLiquido : 0
+              const progressoSimulacao = montanteNecessario > 0 ? Math.min((totalPoupadoMetas / montanteNecessario) * 100, 100) : 0
+
+              return (
+                <div className="space-y-3 pt-2">
+                  <div className="flex justify-between items-baseline border-t border-neutral-900 pt-2.5">
+                    <span className="text-[10px] text-neutral-400">Montante Necessário:</span>
+                    <span className="text-sm font-bold text-yellow-400">{formatCurrency(montanteNecessario)}</span>
+                  </div>
+                  <div className="flex justify-between items-baseline">
+                    <span className="text-[10px] text-neutral-400">Falta poupar:</span>
+                    <span className="text-xs font-semibold text-neutral-300">
+                      {formatCurrency(Math.max(montanteNecessario - totalPoupadoMetas, 0))}
+                    </span>
+                  </div>
+                  
+                  {/* Progresso visual contra as metas ativas */}
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[9px] text-neutral-500">
+                      <span>Progresso (Metas Ativas vs Necessário)</span>
+                      <span>{progressoSimulacao.toFixed(1)}%</span>
+                    </div>
+                    <Progress value={progressoSimulacao} className="h-1.5 bg-neutral-800 [&>div]:bg-yellow-500" />
+                  </div>
+                </div>
+              )
+            })()}
+          </CardContent>
+        </Card>
+      </div>
+
       <Card className="border-neutral-800 bg-neutral-900/30 backdrop-blur-md">
         <CardHeader>
           <CardTitle className="text-lg font-bold text-white flex items-center gap-2">
@@ -700,14 +828,14 @@ export default function DashboardPage() {
         <CardContent className="flex flex-col sm:flex-row gap-4">
           <Button
             onClick={handleExportBackup}
-            className="bg-neutral-900 border border-neutral-800 hover:bg-neutral-800 text-neutral-200 flex items-center gap-2 h-9.5 px-4"
+            className="bg-neutral-900 border border-neutral-800 hover:bg-neutral-800 text-neutral-200 flex items-center justify-center gap-2 h-10 w-full sm:w-auto px-4"
             disabled={isLoading || isRestoring}
           >
             <Download className="h-4 w-4 text-purple-400" />
             Exportar Backup (JSON)
           </Button>
 
-          <div className="relative">
+          <div className="relative w-full sm:w-auto">
             <input
               type="file"
               accept=".json"
@@ -718,7 +846,7 @@ export default function DashboardPage() {
             />
             <Button
               variant="outline"
-              className="border-neutral-800 bg-transparent text-neutral-400 hover:bg-neutral-800 hover:text-white h-9.5 px-4"
+              className="border-neutral-800 bg-transparent text-neutral-400 hover:bg-neutral-800 hover:text-white h-10 w-full sm:w-auto px-4 flex items-center justify-center gap-2"
               onClick={triggerFileInput}
               disabled={isRestoring}
             >

@@ -143,14 +143,14 @@ export default function MetasPage() {
     <div className="space-y-6 pb-8">
       
       {/* Header */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight text-white">Metas Financeiras</h1>
           <p className="text-neutral-400 text-sm mt-0.5">Defina seus sonhos e acompanhe a evolução de suas economias.</p>
         </div>
         <Button
           onClick={() => setIsCreateOpen(true)}
-          className="bg-purple-600 hover:bg-purple-500 text-white font-medium flex items-center gap-2 rounded-xl shadow-lg shadow-purple-600/10"
+          className="bg-purple-600 hover:bg-purple-500 text-white font-medium flex items-center justify-center gap-2 rounded-xl shadow-lg shadow-purple-600/10 w-full sm:w-auto h-10 shrink-0"
         >
           <PlusCircle className="h-4.5 w-4.5" />
           Nova Meta
