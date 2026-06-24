@@ -47,3 +47,13 @@ export interface Allocation {
   month: string; // Formato YYYY-MM
   created_at: string;
 }
+
+export interface Budget {
+  id: string;
+  user_id: string;
+  category: string;
+  limit_amount: number;
+  month: string; // Formato YYYY-MM
+  created_at: string;
+}
+

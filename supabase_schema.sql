@@ -120,3 +120,43 @@ CREATE POLICY "Usuários podem excluir suas próprias alocações"
     USING (auth.uid() = user_id);
 
 CREATE INDEX IF NOT EXISTS idx_allocations_user_month ON public.allocations(user_id, month);
+
+
+-- 5. TABELA DE ORÇAMENTOS POR CATEGORIA (BUDGETS)
+CREATE TABLE IF NOT EXISTS public.budgets (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    category TEXT NOT NULL,
+    limit_amount NUMERIC(12, 2) NOT NULL,
+    month TEXT NOT NULL, -- Formato YYYY-MM
+    created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
+    UNIQUE(user_id, category, month)
+);
+
+-- Habilitar RLS (Row Level Security)
+ALTER TABLE public.budgets ENABLE ROW LEVEL SECURITY;
+
+-- Políticas de RLS para a tabela budgets
+CREATE POLICY "Usuários podem visualizar apenas seus próprios orçamentos"
+    ON public.budgets
+    FOR SELECT
+    USING (auth.uid() = user_id);
+
+CREATE POLICY "Usuários podem inserir seus próprios orçamentos"
+    ON public.budgets
+    FOR INSERT
+    WITH CHECK (auth.uid() = user_id);
+
+CREATE POLICY "Usuários podem atualizar seus próprios orçamentos"
+    ON public.budgets
+    FOR UPDATE
+    USING (auth.uid() = user_id)
+    WITH CHECK (auth.uid() = user_id);
+
+CREATE POLICY "Usuários podem excluir seus próprios orçamentos"
+    ON public.budgets
+    FOR DELETE
+    USING (auth.uid() = user_id);
+
+CREATE INDEX IF NOT EXISTS idx_budgets_user_month ON public.budgets(user_id, month);
+

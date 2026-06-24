@@ -40,8 +40,9 @@ import { Progress } from "@/components/ui/progress"
 import { transactionService } from "@/services/transactions"
 import { goalService } from "@/services/goals"
 import { allocationService } from "@/services/allocations"
+import { budgetService } from "@/services/budgets"
 import { cn, formatCurrency, formatDate } from "@/lib/utils"
-import { Allocation } from "@/types"
+import type { Allocation } from "@/types"
 
 export default function DashboardPage() {
   const [mounted, setMounted] = React.useState(false)
@@ -65,11 +66,12 @@ export default function DashboardPage() {
   const handleExportBackup = () => {
     try {
       const backupData = {
-        version: "1.1",
+        version: "1.2",
         backupDate: new Date().toISOString(),
         transactions,
         goals,
-        allocations
+        allocations,
+        budgets
       }
       
       const jsonString = JSON.stringify(backupData, null, 2)
@@ -93,7 +95,7 @@ export default function DashboardPage() {
     if (!file) return
 
     const confirmRestore = confirm(
-      "ATENÇÃO: Ao restaurar um backup, todos os seus dados atuais (movimentações e metas) serão apagados e substituídos pelos dados do arquivo. Deseja prosseguir?"
+      "ATENÇÃO: Ao restaurar um backup, todos os seus dados atuais (movimentações, metas e orçamentos) serão apagados e substituídos pelos dados do arquivo. Deseja prosseguir?"
     )
     if (!confirmRestore) {
       event.target.value = ""
@@ -116,6 +118,7 @@ export default function DashboardPage() {
         await transactionService.clearAllTransactions()
         await goalService.clearAllGoals()
         await allocationService.clearAllAllocations()
+        await budgetService.clearAllBudgets()
 
         // Importar dados do backup
         if (parsed.transactions.length > 0) {
@@ -127,11 +130,15 @@ export default function DashboardPage() {
         if (parsed.allocations && parsed.allocations.length > 0) {
           await allocationService.importAllocations(parsed.allocations)
         }
+        if (parsed.budgets && parsed.budgets.length > 0) {
+          await budgetService.importBudgets(parsed.budgets)
+        }
 
         // Forçar atualização do cache das consultas
         queryClient.invalidateQueries({ queryKey: ["transactions"] })
         queryClient.invalidateQueries({ queryKey: ["goals"] })
         queryClient.invalidateQueries({ queryKey: ["allocations"] })
+        queryClient.invalidateQueries({ queryKey: ["budgets"] })
 
         alert("Backup restaurado com sucesso!")
       } catch (err: any) {
@@ -161,6 +168,12 @@ export default function DashboardPage() {
   const { data: allocations = [], isLoading: loadingAllocs } = useQuery({
     queryKey: ["allocations", currentAllocMonth],
     queryFn: () => allocationService.getAllocations(currentAllocMonth),
+  })
+
+  // Buscar orçamentos do mês atual para backup
+  const { data: budgets = [], isLoading: loadingBudgets } = useQuery({
+    queryKey: ["budgets", currentAllocMonth],
+    queryFn: () => budgetService.getBudgets(currentAllocMonth),
   })
 
   // Mutations para alocações
@@ -300,7 +313,7 @@ export default function DashboardPage() {
     return [...transactions].slice(0, 5)
   }, [transactions])
 
-  const isLoading = loadingTx || loadingGoals || loadingAllocs
+  const isLoading = loadingTx || loadingGoals || loadingAllocs || loadingBudgets
 
   if (isLoading) {
     return (
