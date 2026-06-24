@@ -16,7 +16,8 @@ import {
   Loader2, 
   AlertCircle,
   TrendingUp,
-  TrendingDown
+  TrendingDown,
+  Repeat
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -40,6 +41,7 @@ import {
   Form,
   FormControl,
   FormField,
+  FormDescription,
   FormItem,
   FormLabel,
   FormMessage,
@@ -56,8 +58,8 @@ import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { transactionService } from "@/services/transactions"
 import { CATEGORIES, Transaction, TransactionType } from "@/types"
+import { createClient } from "@/lib/supabase/client"
 import { formatCurrency, formatDate } from "@/lib/utils"
-
 // Schema Zod para validação do formulário
 const formSchema = z.object({
   description: z.string().min(1, "A descrição é obrigatória"),
@@ -67,6 +69,12 @@ const formSchema = z.object({
   transaction_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida"),
   is_recurring: z.boolean().optional(),
   repeat_months: z.coerce.number().optional(),
+})
+
+const replicateSchema = z.object({
+  source_month: z.string().regex(/^\d{4}-\d{2}$/, "Mês inválido"),
+  type: z.enum(["expense", "income", "all"]),
+  repeat_months: z.coerce.number().min(1).max(24),
 })
 
 type FormValues = z.infer<typeof formSchema>
@@ -84,6 +92,8 @@ export default function TransacoesPage() {
   const [isFormOpen, setIsFormOpen] = React.useState(false)
   const [editingTransaction, setEditingTransaction] = React.useState<Transaction | null>(null)
   const [deleteConfirmId, setDeleteConfirmId] = React.useState<string | null>(null)
+  const [repeatingTx, setRepeatingTx] = React.useState<Transaction | null>(null)
+  const [isReplicateOpen, setIsReplicateOpen] = React.useState(false)
 
   // Consulta de movimentações via React Query
   const { data: transactions = [], isLoading, error } = useQuery({
@@ -104,6 +114,22 @@ export default function TransacoesPage() {
       repeat_months: 2,
     },
   })
+
+  const replicateForm = useForm<any>({
+    resolver: zodResolver(replicateSchema),
+    defaultValues: {
+      source_month: filterMonth,
+      type: "expense",
+      repeat_months: 12,
+    },
+  })
+
+  // Sincroniza o mês de origem ao abrir o modal de replicação
+  React.useEffect(() => {
+    if (isReplicateOpen) {
+      replicateForm.setValue("source_month", filterMonth)
+    }
+  }, [isReplicateOpen, filterMonth, replicateForm])
 
   // Sincroniza formulário ao editar
   React.useEffect(() => {
@@ -160,6 +186,89 @@ export default function TransacoesPage() {
     },
   })
 
+  // Formulário de Repetição Existente
+  const repeatTxForm = useForm<any>({
+    resolver: zodResolver(
+      z.object({
+        repeat_months: z.coerce.number().min(2).max(24),
+      })
+    ),
+    defaultValues: {
+      repeat_months: 2,
+    },
+  })
+
+  // Mutação para replicar uma transação existente
+  const repeatMutation = useMutation({
+    mutationFn: async ({ tx, months }: { tx: Transaction; months: number }) => {
+      const supabase = createClient()
+      const transactionsToInsert = []
+      const baseDate = new Date(tx.transaction_date + 'T00:00:00')
+
+      for (let i = 1; i < months; i++) {
+        const nextDate = new Date(baseDate)
+        nextDate.setMonth(baseDate.getMonth() + i)
+        const nextDateStr = nextDate.toISOString().split('T')[0]
+
+        transactionsToInsert.push({
+          description: `${tx.description} (${i + 1}/${months})`,
+          amount: Number(tx.amount),
+          type: tx.type,
+          category: tx.category,
+          transaction_date: nextDateStr,
+          user_id: tx.user_id,
+        })
+      }
+
+      // Atualizar a descrição da transação existente para incluir a indicação (1/N)
+      await transactionService.updateTransaction(tx.id, {
+        description: `${tx.description} (1/${months})`
+      })
+
+      const { error } = await supabase.from('transactions').insert(transactionsToInsert)
+      if (error) throw error
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["transactions"] })
+      setRepeatingTx(null)
+    },
+  })
+
+  const isRepeatMutating = repeatMutation.isPending
+
+  const replicateMonthMutation = useMutation({
+    mutationFn: ({ sourceMonth, type, months }: { sourceMonth: string; type: 'expense' | 'income' | 'all'; months: number }) =>
+      transactionService.replicateMonthTransactions(sourceMonth, type, months),
+    onSuccess: (count) => {
+      queryClient.invalidateQueries({ queryKey: ["transactions"] })
+      setIsReplicateOpen(false)
+      if (count === 0) {
+        alert("Nenhum lançamento correspondente foi encontrado no mês de origem para ser replicado.")
+      } else {
+        alert(`Sucesso! ${count} lançamentos foram gerados para os próximos meses.`);
+      }
+    },
+    onError: (err: any) => {
+      alert(`Erro ao replicar lançamentos: ${err.message || err}`)
+    }
+  })
+
+  const isReplicatingMonth = replicateMonthMutation.isPending
+
+  function handleRepeatSubmit(values: any) {
+    if (repeatingTx) {
+      repeatMutation.mutate({ tx: repeatingTx, months: Number(values.repeat_months) })
+    }
+  }
+
+  function handleReplicateSubmit(values: any) {
+    replicateMonthMutation.mutate({
+      sourceMonth: values.source_month,
+      type: values.type,
+      months: Number(values.repeat_months),
+    })
+  }
+
   function onSubmit(values: any) {
     if (editingTransaction) {
       updateMutation.mutate({ id: editingTransaction.id, values })
@@ -171,7 +280,7 @@ export default function TransacoesPage() {
     }
   }
 
-  const isMutating = createMutation.isPending || updateMutation.isPending || deleteMutation.isPending
+  const isMutating = createMutation.isPending || updateMutation.isPending || deleteMutation.isPending || isReplicatingMonth
 
   return (
     <div className="space-y-6 pb-8">
@@ -182,16 +291,26 @@ export default function TransacoesPage() {
           <h1 className="text-3xl font-extrabold tracking-tight text-white">Movimentações</h1>
           <p className="text-neutral-400 text-sm mt-0.5">Gerencie e acompanhe todos os lançamentos financeiros.</p>
         </div>
-        <Button
-          onClick={() => {
-            setEditingTransaction(null)
-            setIsFormOpen(true)
-          }}
-          className="bg-purple-600 hover:bg-purple-500 text-white font-medium flex items-center gap-2 rounded-xl shadow-lg shadow-purple-600/10"
-        >
-          <PlusCircle className="h-4.5 w-4.5" />
-          Adicionar Lançamento
-        </Button>
+        <div className="flex flex-row items-center gap-2.5 w-full md:w-auto">
+          <Button
+            onClick={() => setIsReplicateOpen(true)}
+            variant="outline"
+            className="border-neutral-800 bg-neutral-900/60 hover:bg-neutral-800 text-white font-medium flex items-center gap-2 rounded-xl h-10 w-full md:w-auto shrink-0"
+          >
+            <Repeat className="h-4 w-4 text-purple-400" />
+            Repetir Mês
+          </Button>
+          <Button
+            onClick={() => {
+              setEditingTransaction(null)
+              setIsFormOpen(true)
+            }}
+            className="bg-purple-600 hover:bg-purple-500 text-white font-medium flex items-center gap-2 rounded-xl shadow-lg shadow-purple-600/10 h-10 w-full md:w-auto shrink-0"
+          >
+            <PlusCircle className="h-4.5 w-4.5" />
+            Adicionar Lançamento
+          </Button>
+        </div>
       </div>
 
       {/* Card de Filtros */}
@@ -294,6 +413,15 @@ export default function TransacoesPage() {
                     </TableCell>
                     <TableCell className="py-3.5 text-center">
                       <div className="flex items-center justify-center gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => setRepeatingTx(tx)}
+                          className="h-8 w-8 text-neutral-400 hover:text-purple-400 hover:bg-purple-950/20 rounded-lg"
+                          title="Repetir este lançamento nos próximos meses"
+                        >
+                          <Repeat className="h-3.5 w-3.5" />
+                        </Button>
                         <Button
                           variant="ghost"
                           size="icon"
@@ -566,6 +694,189 @@ export default function TransacoesPage() {
               Excluir
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* --- MODAL DE REPETIR TRANSAÇÃO EXISTENTE --- */}
+      <Dialog open={!!repeatingTx} onOpenChange={(open) => !open && setRepeatingTx(null)}>
+        <DialogContent className="bg-neutral-900 border-neutral-800 text-white sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Repetir Lançamento Existente</DialogTitle>
+            <DialogDescription className="text-neutral-400">
+              Copiar o lançamento <strong>{repeatingTx?.description}</strong> para os meses subsequentes.
+            </DialogDescription>
+          </DialogHeader>
+
+          <Form {...repeatTxForm}>
+            <form onSubmit={repeatTxForm.handleSubmit(handleRepeatSubmit)} className="space-y-4 pt-2">
+              
+              <FormField
+                control={repeatTxForm.control}
+                name="repeat_months"
+                render={({ field }) => (
+                  <FormItem className="space-y-1.5">
+                    <FormLabel className="text-xs text-neutral-400">Repetir por quantos meses?</FormLabel>
+                    <Select 
+                      value={String(field.value)} 
+                      onValueChange={(val) => field.onChange(Number(val))}
+                    >
+                      <FormControl>
+                        <SelectTrigger className="bg-neutral-950 border-neutral-800 text-white">
+                          <SelectValue placeholder="Meses" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent className="bg-neutral-900 border-neutral-800 text-white">
+                        {[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 24].map((m) => (
+                          <SelectItem key={m} value={String(m)} className="hover:bg-neutral-800">
+                            Repetir por {m} meses
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormDescription className="text-neutral-500 text-[10px]">
+                      Isso criará lançamentos idênticos para os meses seguintes, incrementando a data.
+                    </FormDescription>
+                    <FormMessage className="text-red-400 text-xs" />
+                  </FormItem>
+                )}
+              />
+
+              <DialogFooter className="pt-4 gap-2 sm:gap-0">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setRepeatingTx(null)}
+                  className="text-neutral-400 hover:text-white"
+                  disabled={isRepeatMutating}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="submit"
+                  className="bg-purple-600 hover:bg-purple-500 text-white flex items-center gap-2"
+                  disabled={isRepeatMutating}
+                >
+                  {isRepeatMutating && <Loader2 className="h-4 w-4 animate-spin" />}
+                  Gerar Repetições
+                </Button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+
+      {/* --- MODAL DE REPETIR MÊS INTEIRO (REPLICAR EM LOTE) --- */}
+      <Dialog open={isReplicateOpen} onOpenChange={(open) => !open && setIsReplicateOpen(false)}>
+        <DialogContent className="bg-neutral-900 border-neutral-800 text-white sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Repetir Lançamentos de um Mês</DialogTitle>
+            <DialogDescription className="text-neutral-400">
+              Isso copiará em lote as movimentações do mês de origem para os meses futuros, facilitando o preenchimento de despesas/receitas recorrentes.
+            </DialogDescription>
+          </DialogHeader>
+
+          <Form {...replicateForm}>
+            <form onSubmit={replicateForm.handleSubmit(handleReplicateSubmit)} className="space-y-4 pt-2">
+              
+              {/* Mês de Origem */}
+              <FormField
+                control={replicateForm.control}
+                name="source_month"
+                render={({ field }) => (
+                  <FormItem className="space-y-1.5">
+                    <FormLabel>Mês de Origem</FormLabel>
+                    <FormControl>
+                      <Input
+                        type="month"
+                        className="bg-neutral-950 border-neutral-800 text-white focus:border-purple-500"
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormDescription className="text-neutral-500 text-[10px]">
+                      Mês onde estão os lançamentos que você deseja copiar.
+                    </FormDescription>
+                    <FormMessage className="text-red-400 text-xs" />
+                  </FormItem>
+                )}
+              />
+
+              {/* Tipo de Lançamento */}
+              <FormField
+                control={replicateForm.control}
+                name="type"
+                render={({ field }) => (
+                  <FormItem className="space-y-1.5">
+                    <FormLabel>Quais lançamentos copiar?</FormLabel>
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <FormControl>
+                        <SelectTrigger className="bg-neutral-950 border-neutral-800 text-white">
+                          <SelectValue placeholder="Tipo" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent className="bg-neutral-900 border-neutral-800 text-white">
+                        <SelectItem value="expense" className="hover:bg-neutral-800">Apenas Despesas</SelectItem>
+                        <SelectItem value="income" className="hover:bg-neutral-800">Apenas Receitas</SelectItem>
+                        <SelectItem value="all" className="hover:bg-neutral-800">Ambos (Despesas e Receitas)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage className="text-red-400 text-xs" />
+                  </FormItem>
+                )}
+              />
+
+              {/* Meses a Repetir */}
+              <FormField
+                control={replicateForm.control}
+                name="repeat_months"
+                render={({ field }) => (
+                  <FormItem className="space-y-1.5">
+                    <FormLabel>Repetir por quantos meses?</FormLabel>
+                    <Select 
+                      value={String(field.value)} 
+                      onValueChange={(val) => field.onChange(Number(val))}
+                    >
+                      <FormControl>
+                        <SelectTrigger className="bg-neutral-950 border-neutral-800 text-white">
+                          <SelectValue placeholder="Meses" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent className="bg-neutral-900 border-neutral-800 text-white">
+                        {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 24].map((m) => (
+                          <SelectItem key={m} value={String(m)} className="hover:bg-neutral-800">
+                            Repetir por {m} {m === 1 ? 'mês' : 'meses'}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormDescription className="text-neutral-500 text-[10px]">
+                      Serão criados lançamentos idênticos para cada um dos meses subsequentes.
+                    </FormDescription>
+                    <FormMessage className="text-red-400 text-xs" />
+                  </FormItem>
+                )}
+              />
+
+              <DialogFooter className="pt-4 gap-2 sm:gap-0">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setIsReplicateOpen(false)}
+                  className="text-neutral-400 hover:text-white"
+                  disabled={isReplicatingMonth}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="submit"
+                  className="bg-purple-600 hover:bg-purple-500 text-white flex items-center gap-2"
+                  disabled={isReplicatingMonth}
+                >
+                  {isReplicatingMonth && <Loader2 className="h-4 w-4 animate-spin" />}
+                  Gerar Repetições
+                </Button>
+              </DialogFooter>
+            </form>
+          </Form>
         </DialogContent>
       </Dialog>
 

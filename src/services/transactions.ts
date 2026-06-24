@@ -113,4 +113,61 @@ export const transactionService = {
     const { error } = await supabase.from('transactions').insert(sanitized)
     if (error) throw error
   },
+
+  async replicateMonthTransactions(
+    sourceMonth: string,
+    type: 'expense' | 'income' | 'all',
+    numMonths: number
+  ) {
+    const supabase = createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error('Não autenticado')
+
+    // 1. Calcular datas de início e fim do mês de origem
+    const startDate = `${sourceMonth}-01`
+    const year = parseInt(sourceMonth.split('-')[0])
+    const monthNum = parseInt(sourceMonth.split('-')[1])
+    const endDate = new Date(year, monthNum, 0).toISOString().split('T')[0]
+
+    let query = supabase
+      .from('transactions')
+      .select('*')
+      .eq('user_id', user.id)
+      .gte('transaction_date', startDate)
+      .lte('transaction_date', endDate)
+
+    if (type !== 'all') {
+      query = query.eq('type', type)
+    }
+
+    const { data: sourceTx, error: fetchError } = await query
+    if (fetchError) throw fetchError
+    if (!sourceTx || sourceTx.length === 0) return 0
+
+    // 2. Gerar transações para os meses futuros
+    const clonedList: any[] = []
+    for (const tx of sourceTx) {
+      const baseDate = new Date(tx.transaction_date + 'T00:00:00')
+      for (let i = 1; i <= numMonths; i++) {
+        const nextDate = new Date(baseDate)
+        nextDate.setMonth(baseDate.getMonth() + i)
+        const nextDateStr = nextDate.toISOString().split('T')[0]
+
+        clonedList.push({
+          description: tx.description,
+          amount: Number(tx.amount),
+          type: tx.type,
+          category: tx.category,
+          transaction_date: nextDateStr,
+          user_id: user.id
+        })
+      }
+    }
+
+    // 3. Inserir em lote no banco
+    const { error: insertError } = await supabase.from('transactions').insert(clonedList)
+    if (insertError) throw insertError
+
+    return clonedList.length
+  },
 }
