@@ -87,35 +87,39 @@ export function DashboardSidebar({ userEmail }: DashboardSidebarProps) {
         </div>
       </aside>
 
-      {/* --- MOBILE BOTTOM NAVIGATION --- */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-neutral-900/90 backdrop-blur-lg border-t border-neutral-800 flex items-center justify-around py-2 px-2 shadow-2xl">
-        {navItems.map((item) => {
-          const Icon = item.icon
-          const isActive = pathname === item.href
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={cn(
-                "flex flex-col items-center gap-1 py-1.5 px-3 rounded-xl transition-all duration-200 text-center",
-                isActive
-                  ? "text-purple-400"
-                  : "text-neutral-500 hover:text-neutral-300"
-              )}
+      {/* --- MOBILE BOTTOM NAVIGATION (FLUTUANTE E COM SCROLL LATERAL) --- */}
+      <div className="md:hidden fixed bottom-4 left-4 right-4 z-50 flex justify-center">
+        <nav className="w-full max-w-md bg-neutral-950/70 border border-neutral-800/80 backdrop-blur-xl rounded-2xl shadow-2xl flex items-center gap-1.5 py-2 px-3 overflow-x-auto scrollbar-none snap-x snap-mandatory">
+          <div className="flex items-center gap-1.5 w-full">
+            {navItems.map((item) => {
+              const Icon = item.icon
+              const isActive = pathname === item.href
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cn(
+                    "flex flex-col items-center gap-1 py-2 px-4 rounded-xl transition-all duration-300 text-center shrink-0 snap-center min-w-[72px]",
+                    isActive
+                      ? "bg-purple-500/10 text-purple-400 border border-purple-500/20 font-semibold shadow-inner scale-105"
+                      : "text-neutral-500 hover:text-neutral-300 border border-transparent"
+                  )}
+                >
+                  <Icon className={cn("h-5 w-5 transition-transform duration-300", isActive && "scale-110")} />
+                  <span className="text-[10px] tracking-wide">{item.label}</span>
+                </Link>
+              )
+            })}
+            <button
+              onClick={handleLogout}
+              className="flex flex-col items-center gap-1 py-2 px-4 text-neutral-500 hover:text-red-400 transition-all duration-300 shrink-0 snap-center min-w-[72px] rounded-xl"
             >
-              <Icon className="h-5 w-5" />
-              <span className="text-[10px] font-medium">{item.label}</span>
-            </Link>
-          )}
-        )}
-        <button
-          onClick={handleLogout}
-          className="flex flex-col items-center gap-1 py-1.5 px-3 text-neutral-500 hover:text-red-400 transition-all duration-200"
-        >
-          <LogOut className="h-5 w-5" />
-          <span className="text-[10px] font-medium">Sair</span>
-        </button>
-      </nav>
+              <LogOut className="h-5 w-5" />
+              <span className="text-[10px] tracking-wide">Sair</span>
+            </button>
+          </div>
+        </nav>
+      </div>
     </>
   )
 }
