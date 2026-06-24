@@ -1,0 +1,507 @@
+"use client"
+
+import * as React from "react"
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { useForm } from "react-hook-form"
+import { zodResolver } from "@hookform/resolvers/zod"
+import * as z from "zod"
+import { 
+  PlusCircle, 
+  Edit2, 
+  Trash2, 
+  ArrowUpDown, 
+  Filter, 
+  Calendar, 
+  Tag, 
+  Loader2, 
+  AlertCircle,
+  TrendingUp,
+  TrendingDown
+} from "lucide-react"
+
+import { Button } from "@/components/ui/button"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form"
+import { Input } from "@/components/ui/input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Badge } from "@/components/ui/badge"
+import { Card, CardContent } from "@/components/ui/card"
+import { transactionService } from "@/services/transactions"
+import { CATEGORIES, Transaction, TransactionType } from "@/types"
+import { formatCurrency, formatDate } from "@/lib/utils"
+
+// Schema Zod para validação do formulário
+const formSchema = z.object({
+  description: z.string().min(1, "A descrição é obrigatória"),
+  amount: z.coerce.number().positive("O valor deve ser maior que zero"),
+  type: z.enum(["income", "expense"]),
+  category: z.string().min(1, "Selecione uma categoria"),
+  transaction_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida"),
+})
+
+type FormValues = z.infer<typeof formSchema>
+
+export default function TransacoesPage() {
+  const queryClient = useQueryClient()
+
+  // Filtros ativos
+  const now = new Date()
+  const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
+  const [filterMonth, setFilterMonth] = React.useState<string>(currentMonthStr)
+  const [filterCategory, setFilterCategory] = React.useState<string>("all")
+
+  // Estado dos Modais
+  const [isFormOpen, setIsFormOpen] = React.useState(false)
+  const [editingTransaction, setEditingTransaction] = React.useState<Transaction | null>(null)
+  const [deleteConfirmId, setDeleteConfirmId] = React.useState<string | null>(null)
+
+  // Consulta de movimentações via React Query
+  const { data: transactions = [], isLoading, error } = useQuery({
+    queryKey: ["transactions", filterMonth, filterCategory],
+    queryFn: () => transactionService.getTransactions(filterMonth, filterCategory),
+  })
+
+  // Formulário
+  const form = useForm<any>({
+    resolver: zodResolver(formSchema),
+    defaultValues: {
+      description: "",
+      amount: 0,
+      type: "expense",
+      category: "",
+      transaction_date: now.toISOString().split("T")[0],
+    },
+  })
+
+  // Sincroniza formulário ao editar
+  React.useEffect(() => {
+    if (editingTransaction) {
+      form.reset({
+        description: editingTransaction.description,
+        amount: Number(editingTransaction.amount),
+        type: editingTransaction.type,
+        category: editingTransaction.category,
+        transaction_date: editingTransaction.transaction_date,
+      })
+    } else {
+      form.reset({
+        description: "",
+        amount: 0,
+        type: "expense",
+        category: "",
+        transaction_date: now.toISOString().split("T")[0],
+      })
+    }
+  }, [editingTransaction, form])
+
+  // Mutação para criar movimentação
+  const createMutation = useMutation({
+    mutationFn: (values: FormValues) => transactionService.createTransaction(values),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["transactions"] })
+      setIsFormOpen(false)
+    },
+  })
+
+  // Mutação para editar movimentação
+  const updateMutation = useMutation({
+    mutationFn: ({ id, values }: { id: string; values: FormValues }) => 
+      transactionService.updateTransaction(id, values),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["transactions"] })
+      setEditingTransaction(null)
+      setIsFormOpen(false)
+    },
+  })
+
+  // Mutação para excluir movimentação
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => transactionService.deleteTransaction(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["transactions"] })
+      setDeleteConfirmId(null)
+    },
+  })
+
+  function onSubmit(values: FormValues) {
+    if (editingTransaction) {
+      updateMutation.mutate({ id: editingTransaction.id, values })
+    } else {
+      createMutation.mutate(values)
+    }
+  }
+
+  const isMutating = createMutation.isPending || updateMutation.isPending || deleteMutation.isPending
+
+  return (
+    <div className="space-y-6 pb-8">
+      
+      {/* Header */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div>
+          <h1 className="text-3xl font-extrabold tracking-tight text-white">Movimentações</h1>
+          <p className="text-neutral-400 text-sm mt-0.5">Gerencie e acompanhe todos os lançamentos financeiros.</p>
+        </div>
+        <Button
+          onClick={() => {
+            setEditingTransaction(null)
+            setIsFormOpen(true)
+          }}
+          className="bg-purple-600 hover:bg-purple-500 text-white font-medium flex items-center gap-2 rounded-xl shadow-lg shadow-purple-600/10"
+        >
+          <PlusCircle className="h-4.5 w-4.5" />
+          Adicionar Lançamento
+        </Button>
+      </div>
+
+      {/* Card de Filtros */}
+      <Card className="border-neutral-800 bg-neutral-900/30 backdrop-blur-md">
+        <CardContent className="p-4 flex flex-col md:flex-row gap-4 items-center justify-between">
+          <div className="flex items-center gap-2 text-neutral-400 text-sm shrink-0">
+            <Filter className="h-4 w-4" />
+            <span>Filtrar resultados:</span>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-4 w-full md:w-auto">
+            {/* Filtro de Mês */}
+            <div className="relative flex items-center w-full sm:w-44">
+              <Calendar className="absolute left-3 h-4 w-4 text-neutral-500 pointer-events-none" />
+              <input
+                type="month"
+                value={filterMonth}
+                onChange={(e) => setFilterMonth(e.target.value)}
+                className="w-full pl-9 pr-3 py-1.5 text-sm bg-neutral-950/60 border border-neutral-800 rounded-xl text-white outline-none focus:border-purple-500 transition-colors"
+              />
+            </div>
+
+            {/* Filtro de Categoria */}
+            <div className="w-full sm:w-48">
+              <Select value={filterCategory} onValueChange={(val) => setFilterCategory(val || "all")}>
+                <SelectTrigger className="border-neutral-800 bg-neutral-950/60 text-white rounded-xl h-9.5">
+                  <SelectValue placeholder="Categoria" />
+                </SelectTrigger>
+                <SelectContent className="bg-neutral-900 border-neutral-800 text-white">
+                  <SelectItem value="all" className="hover:bg-neutral-800">Todas Categorias</SelectItem>
+                  {CATEGORIES.map((cat) => (
+                    <SelectItem key={cat} value={cat} className="hover:bg-neutral-800">
+                      {cat}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Grid / Tabela de Lançamentos */}
+      <div className="border border-neutral-800 rounded-2xl bg-neutral-900/20 backdrop-blur-md overflow-hidden">
+        {isLoading ? (
+          <div className="flex flex-col items-center justify-center py-20 gap-3 text-neutral-400">
+            <Loader2 className="h-8 w-8 animate-spin text-purple-500" />
+            <p className="text-sm">Buscando transações...</p>
+          </div>
+        ) : error ? (
+          <div className="flex flex-col items-center justify-center py-20 gap-2 text-red-400">
+            <AlertCircle className="h-8 w-8" />
+            <p className="text-sm">Erro ao buscar transações do banco.</p>
+          </div>
+        ) : transactions.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-20 gap-3 text-neutral-500 text-center px-4">
+            <ArrowUpDown className="h-10 w-10 text-neutral-700" />
+            <div>
+              <p className="text-sm font-semibold text-neutral-400">Nenhuma movimentação encontrada</p>
+              <p className="text-xs text-neutral-600 mt-1">Crie um novo lançamento ou ajuste os filtros acima.</p>
+            </div>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader className="bg-neutral-950/40 border-b border-neutral-800">
+                <TableRow className="border-neutral-800 hover:bg-transparent">
+                  <TableHead className="text-neutral-400 font-semibold h-11">Descrição</TableHead>
+                  <TableHead className="text-neutral-400 font-semibold h-11">Categoria</TableHead>
+                  <TableHead className="text-neutral-400 font-semibold h-11">Data</TableHead>
+                  <TableHead className="text-neutral-400 font-semibold h-11">Tipo</TableHead>
+                  <TableHead className="text-neutral-400 font-semibold h-11 text-right">Valor</TableHead>
+                  <TableHead className="text-neutral-400 font-semibold h-11 text-center w-24">Ações</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {transactions.map((tx) => (
+                  <TableRow key={tx.id} className="border-neutral-800 hover:bg-neutral-900/10">
+                    <TableCell className="text-white font-medium py-3.5">{tx.description}</TableCell>
+                    <TableCell className="py-3.5">
+                      <span className="inline-flex items-center gap-1.5 text-xs bg-neutral-900 border border-neutral-800 text-neutral-300 py-0.5 px-2 rounded-full">
+                        <Tag className="h-3 w-3 text-neutral-500" />
+                        {tx.category}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-neutral-400 py-3.5">{formatDate(tx.transaction_date)}</TableCell>
+                    <TableCell className="py-3.5">
+                      {tx.type === "income" ? (
+                        <Badge className="bg-emerald-950/50 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-950/50 shadow-none font-medium">
+                          Receita
+                        </Badge>
+                      ) : (
+                        <Badge className="bg-rose-950/50 text-rose-400 border border-rose-500/20 hover:bg-rose-950/50 shadow-none font-medium">
+                          Despesa
+                        </Badge>
+                      )}
+                    </TableCell>
+                    <TableCell className={`text-right py-3.5 font-bold ${tx.type === "income" ? "text-emerald-400" : "text-rose-400"}`}>
+                      {tx.type === "income" ? "+" : "-"} {formatCurrency(Number(tx.amount))}
+                    </TableCell>
+                    <TableCell className="py-3.5 text-center">
+                      <div className="flex items-center justify-center gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => {
+                            setEditingTransaction(tx)
+                            setIsFormOpen(true)
+                          }}
+                          className="h-8 w-8 text-neutral-400 hover:text-white hover:bg-neutral-800 rounded-lg"
+                        >
+                          <Edit2 className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => setDeleteConfirmId(tx.id)}
+                          className="h-8 w-8 text-neutral-400 hover:text-rose-400 hover:bg-rose-950/20 rounded-lg"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </div>
+
+      {/* --- DIALOG DE FORMULÁRIO (CRIAR E EDITAR) --- */}
+      <Dialog 
+        open={isFormOpen} 
+        onOpenChange={(open) => {
+          if (!open) {
+            setIsFormOpen(false)
+            setEditingTransaction(null)
+          }
+        }}
+      >
+        <DialogContent className="bg-neutral-900 border-neutral-800 text-white sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{editingTransaction ? "Editar Lançamento" : "Adicionar Lançamento"}</DialogTitle>
+            <DialogDescription className="text-neutral-400">
+              Preencha os dados abaixo para registrar sua movimentação financeira.
+            </DialogDescription>
+          </DialogHeader>
+
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 pt-2">
+              
+              {/* Descrição */}
+              <FormField
+                control={form.control}
+                name="description"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Descrição</FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder="Ex: Salário Mensal, Supermercado..."
+                        className="bg-neutral-950 border-neutral-800 text-white focus:border-purple-500"
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage className="text-red-400 text-xs" />
+                  </FormItem>
+                )}
+              />
+
+              {/* Valor */}
+              <FormField
+                control={form.control}
+                name="amount"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Valor (R$)</FormLabel>
+                    <FormControl>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        placeholder="0.00"
+                        className="bg-neutral-950 border-neutral-800 text-white focus:border-purple-500"
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage className="text-red-400 text-xs" />
+                  </FormItem>
+                )}
+              />
+
+              {/* Tipo e Categoria Grid */}
+              <div className="grid grid-cols-2 gap-4">
+                {/* Tipo */}
+                <FormField
+                  control={form.control}
+                  name="type"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Tipo</FormLabel>
+                      <Select value={field.value} onValueChange={field.onChange}>
+                        <FormControl>
+                          <SelectTrigger className="bg-neutral-950 border-neutral-800 text-white">
+                            <SelectValue placeholder="Tipo" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent className="bg-neutral-900 border-neutral-800 text-white">
+                          <SelectItem value="expense" className="hover:bg-neutral-800">Despesa</SelectItem>
+                          <SelectItem value="income" className="hover:bg-neutral-800">Receita</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage className="text-red-400 text-xs" />
+                    </FormItem>
+                  )}
+                />
+
+                {/* Categoria */}
+                <FormField
+                  control={form.control}
+                  name="category"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Categoria</FormLabel>
+                      <Select value={field.value} onValueChange={field.onChange}>
+                        <FormControl>
+                          <SelectTrigger className="bg-neutral-950 border-neutral-800 text-white">
+                            <SelectValue placeholder="Categoria" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent className="bg-neutral-900 border-neutral-800 text-white max-h-60">
+                          {CATEGORIES.map((cat) => (
+                            <SelectItem key={cat} value={cat} className="hover:bg-neutral-800">
+                              {cat}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage className="text-red-400 text-xs" />
+                    </FormItem>
+                  )}
+                />
+              </div>
+
+              {/* Data da Transação */}
+              <FormField
+                control={form.control}
+                name="transaction_date"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Data do Lançamento</FormLabel>
+                    <FormControl>
+                      <Input
+                        type="date"
+                        className="bg-neutral-950 border-neutral-800 text-white focus:border-purple-500"
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage className="text-red-400 text-xs" />
+                  </FormItem>
+                )}
+              />
+
+              <DialogFooter className="pt-4 gap-2 sm:gap-0">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setIsFormOpen(false)
+                    setEditingTransaction(null)
+                  }}
+                  className="text-neutral-400 hover:text-white"
+                  disabled={isMutating}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="submit"
+                  className="bg-purple-600 hover:bg-purple-500 text-white flex items-center gap-2"
+                  disabled={isMutating}
+                >
+                  {isMutating && <Loader2 className="h-4 w-4 animate-spin" />}
+                  Salvar Lançamento
+                </Button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+
+      {/* --- CONFIRMAÇÃO DE EXCLUSÃO --- */}
+      <Dialog open={!!deleteConfirmId} onOpenChange={(open) => !open && setDeleteConfirmId(null)}>
+        <DialogContent className="bg-neutral-900 border-neutral-800 text-white sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Confirmar Exclusão</DialogTitle>
+            <DialogDescription className="text-neutral-400">
+              Tem certeza que deseja remover esta movimentação? Esta ação não pode ser desfeita.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="pt-2 flex gap-2 justify-end">
+            <Button
+              variant="ghost"
+              onClick={() => setDeleteConfirmId(null)}
+              className="text-neutral-400 hover:text-white"
+              disabled={isMutating}
+            >
+              Cancelar
+            </Button>
+            <Button
+              onClick={() => {
+                if (deleteConfirmId) deleteMutation.mutate(deleteConfirmId)
+              }}
+              className="bg-red-600 hover:bg-red-500 text-white flex items-center gap-2"
+              disabled={isMutating}
+            >
+              {deleteMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+              Excluir
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+    </div>
+  )
+}
