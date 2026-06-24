@@ -30,22 +30,39 @@ export const transactionService = {
     return (data || []) as Transaction[]
   },
 
-  async createTransaction(transaction: Omit<Transaction, 'id' | 'user_id' | 'created_at'>) {
+  async createTransaction(
+    transaction: Omit<Transaction, 'id' | 'user_id' | 'created_at'>,
+    repeatMonths?: number
+  ) {
     const supabase = createClient()
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) throw new Error('Não autenticado')
 
-    const { data, error } = await supabase
-      .from('transactions')
-      .insert({
+    const transactionsToInsert = []
+    const baseDate = new Date(transaction.transaction_date + 'T00:00:00')
+
+    const numMonths = repeatMonths && repeatMonths > 1 ? repeatMonths : 1
+
+    for (let i = 0; i < numMonths; i++) {
+      const nextDate = new Date(baseDate)
+      nextDate.setMonth(baseDate.getMonth() + i)
+      const nextDateStr = nextDate.toISOString().split('T')[0]
+
+      transactionsToInsert.push({
         ...transaction,
         user_id: user.id,
+        transaction_date: nextDateStr,
+        description: numMonths > 1 ? `${transaction.description} (${i + 1}/${numMonths})` : transaction.description,
       })
+    }
+
+    const { data, error } = await supabase
+      .from('transactions')
+      .insert(transactionsToInsert)
       .select()
-      .single()
 
     if (error) throw error
-    return data as Transaction
+    return data[0] as Transaction
   },
 
   async updateTransaction(id: string, transaction: Partial<Omit<Transaction, 'id' | 'user_id' | 'created_at'>>) {
@@ -68,6 +85,32 @@ export const transactionService = {
       .delete()
       .eq('id', id)
 
+    if (error) throw error
+  },
+
+  async clearAllTransactions() {
+    const supabase = createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error('Não autenticado')
+    const { error } = await supabase.from('transactions').delete().eq('user_id', user.id)
+    if (error) throw error
+  },
+
+  async importTransactions(transactions: any[]) {
+    const supabase = createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error('Não autenticado')
+
+    const sanitized = transactions.map(t => ({
+      description: t.description,
+      amount: Number(t.amount),
+      type: t.type,
+      category: t.category,
+      transaction_date: t.transaction_date,
+      user_id: user.id
+    }))
+
+    const { error } = await supabase.from('transactions').insert(sanitized)
     if (error) throw error
   },
 }

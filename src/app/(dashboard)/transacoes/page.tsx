@@ -65,6 +65,8 @@ const formSchema = z.object({
   type: z.enum(["income", "expense"]),
   category: z.string().min(1, "Selecione uma categoria"),
   transaction_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida"),
+  is_recurring: z.boolean().optional(),
+  repeat_months: z.coerce.number().optional(),
 })
 
 type FormValues = z.infer<typeof formSchema>
@@ -98,6 +100,8 @@ export default function TransacoesPage() {
       type: "expense",
       category: "",
       transaction_date: now.toISOString().split("T")[0],
+      is_recurring: false,
+      repeat_months: 2,
     },
   })
 
@@ -110,6 +114,8 @@ export default function TransacoesPage() {
         type: editingTransaction.type,
         category: editingTransaction.category,
         transaction_date: editingTransaction.transaction_date,
+        is_recurring: false,
+        repeat_months: 2,
       })
     } else {
       form.reset({
@@ -118,13 +124,16 @@ export default function TransacoesPage() {
         type: "expense",
         category: "",
         transaction_date: now.toISOString().split("T")[0],
+        is_recurring: false,
+        repeat_months: 2,
       })
     }
   }, [editingTransaction, form])
 
   // Mutação para criar movimentação
   const createMutation = useMutation({
-    mutationFn: (values: FormValues) => transactionService.createTransaction(values),
+    mutationFn: ({ values, repeatMonths }: { values: any; repeatMonths?: number }) => 
+      transactionService.createTransaction(values, repeatMonths),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["transactions"] })
       setIsFormOpen(false)
@@ -151,11 +160,14 @@ export default function TransacoesPage() {
     },
   })
 
-  function onSubmit(values: FormValues) {
+  function onSubmit(values: any) {
     if (editingTransaction) {
       updateMutation.mutate({ id: editingTransaction.id, values })
     } else {
-      createMutation.mutate(values)
+      createMutation.mutate({
+        values,
+        repeatMonths: values.is_recurring ? Number(values.repeat_months) : undefined,
+      })
     }
   }
 
@@ -442,6 +454,61 @@ export default function TransacoesPage() {
                   </FormItem>
                 )}
               />
+
+              {/* Opção de Repetição (apenas para novas transações) */}
+              {!editingTransaction && (
+                <div className="space-y-3 p-3 bg-neutral-950/40 border border-neutral-800/80 rounded-xl">
+                  <FormField
+                    control={form.control}
+                    name="is_recurring"
+                    render={({ field }) => (
+                      <FormItem className="flex flex-row items-center space-x-2 space-y-0">
+                        <FormControl>
+                          <input
+                            type="checkbox"
+                            checked={field.value}
+                            onChange={field.onChange}
+                            className="h-4 w-4 rounded border-neutral-800 bg-neutral-955 text-purple-600 focus:ring-purple-500 cursor-pointer"
+                          />
+                        </FormControl>
+                        <FormLabel className="text-xs font-semibold text-neutral-300 cursor-pointer">
+                          Repetir este lançamento nos próximos meses
+                        </FormLabel>
+                      </FormItem>
+                    )}
+                  />
+
+                  {form.watch("is_recurring") && (
+                    <FormField
+                      control={form.control}
+                      name="repeat_months"
+                      render={({ field }) => (
+                        <FormItem className="space-y-1.5">
+                          <FormLabel className="text-xs text-neutral-400">Repetir por quantos meses?</FormLabel>
+                          <Select 
+                            value={String(field.value)} 
+                            onValueChange={(val) => field.onChange(Number(val))}
+                          >
+                            <FormControl>
+                              <SelectTrigger className="bg-neutral-950 border-neutral-800 text-white">
+                                <SelectValue placeholder="Meses" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent className="bg-neutral-900 border-neutral-800 text-white">
+                              {[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 24].map((m) => (
+                                <SelectItem key={m} value={String(m)} className="hover:bg-neutral-800">
+                                  Repetir por {m} meses
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <FormMessage className="text-red-400 text-xs" />
+                        </FormItem>
+                      )}
+                    />
+                  )}
+                </div>
+              )}
 
               <DialogFooter className="pt-4 gap-2 sm:gap-0">
                 <Button

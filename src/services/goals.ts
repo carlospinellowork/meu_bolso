@@ -78,4 +78,28 @@ export const goalService = {
 
     if (error) throw error
   },
+
+  async clearAllGoals() {
+    const supabase = createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error('Não autenticado')
+    const { error } = await supabase.from('goals').delete().eq('user_id', user.id)
+    if (error) throw error
+  },
+
+  async importGoals(goals: any[]) {
+    const supabase = createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error('Não autenticado')
+
+    const sanitized = goals.map(g => ({
+      title: g.title,
+      target_amount: Number(g.target_amount),
+      current_amount: Number(g.current_amount),
+      user_id: user.id
+    }))
+
+    const { error } = await supabase.from('goals').insert(sanitized)
+    if (error) throw error
+  },
 }

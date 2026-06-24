@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   TrendingUp,
   TrendingDown,
@@ -13,7 +13,10 @@ import {
   Car,
   Calendar,
   Loader2,
-  AlertCircle
+  AlertCircle,
+  ShieldCheck,
+  Download,
+  Upload
 } from "lucide-react"
 import {
   ResponsiveContainer,
@@ -34,10 +37,94 @@ import { cn, formatCurrency, formatDate } from "@/lib/utils"
 
 export default function DashboardPage() {
   const [mounted, setMounted] = React.useState(false)
+  const [isRestoring, setIsRestoring] = React.useState(false)
+  const queryClient = useQueryClient()
+  const fileInputRef = React.useRef<HTMLInputElement>(null)
 
   React.useEffect(() => {
     setMounted(true)
   }, [])
+
+  const triggerFileInput = () => {
+    fileInputRef.current?.click()
+  }
+
+  const handleExportBackup = () => {
+    try {
+      const backupData = {
+        version: "1.0",
+        backupDate: new Date().toISOString(),
+        transactions,
+        goals
+      }
+      
+      const jsonString = JSON.stringify(backupData, null, 2)
+      const blob = new Blob([jsonString], { type: "application/json" })
+      const url = URL.createObjectURL(blob)
+      
+      const downloadAnchor = document.createElement('a')
+      downloadAnchor.setAttribute("href", url)
+      downloadAnchor.setAttribute("download", `meu_bolso_backup_${new Date().toISOString().split('T')[0]}.json`)
+      document.body.appendChild(downloadAnchor)
+      downloadAnchor.click()
+      downloadAnchor.remove()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      alert("Erro ao exportar backup.")
+    }
+  }
+
+  const handleImportBackup = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+
+    const confirmRestore = confirm(
+      "ATENÇÃO: Ao restaurar um backup, todos os seus dados atuais (movimentações e metas) serão apagados e substituídos pelos dados do arquivo. Deseja prosseguir?"
+    )
+    if (!confirmRestore) {
+      event.target.value = ""
+      return
+    }
+
+    setIsRestoring(true)
+    const reader = new FileReader()
+
+    reader.onload = async (e) => {
+      try {
+        const text = e.target?.result as string
+        const parsed = JSON.parse(text)
+
+        if (!parsed.transactions || !parsed.goals || !Array.isArray(parsed.transactions) || !Array.isArray(parsed.goals)) {
+          throw new Error("Arquivo de backup inválido.")
+        }
+
+        // Limpar dados existentes no Supabase
+        await transactionService.clearAllTransactions()
+        await goalService.clearAllGoals()
+
+        // Importar dados do backup
+        if (parsed.transactions.length > 0) {
+          await transactionService.importTransactions(parsed.transactions)
+        }
+        if (parsed.goals.length > 0) {
+          await goalService.importGoals(parsed.goals)
+        }
+
+        // Forçar atualização do cache das consultas
+        queryClient.invalidateQueries({ queryKey: ["transactions"] })
+        queryClient.invalidateQueries({ queryKey: ["goals"] })
+
+        alert("Backup restaurado com sucesso!")
+      } catch (err: any) {
+        alert(err.message || "Erro ao importar backup. Verifique se o arquivo está correto.")
+      } finally {
+        setIsRestoring(false)
+        event.target.value = ""
+      }
+    }
+
+    reader.readAsText(file)
+  }
 
   // Buscar todas as movimentações e metas do usuário
   const { data: transactions = [], isLoading: loadingTx, error: txError } = useQuery({
@@ -328,6 +415,53 @@ export default function DashboardPage() {
         </Card>
 
       </div>
+
+      {/* Seção de Backup e Segurança */}
+      <Card className="border-neutral-800 bg-neutral-900/30 backdrop-blur-md">
+        <CardHeader>
+          <CardTitle className="text-lg font-bold text-white flex items-center gap-2">
+            <ShieldCheck className="h-5 w-5 text-purple-400" />
+            Backup e Segurança de Dados
+          </CardTitle>
+          <CardDescription className="text-xs text-neutral-400">
+            Baixe uma cópia de segurança dos seus dados locais ou restaure um backup existente.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col sm:flex-row gap-4">
+          <Button
+            onClick={handleExportBackup}
+            className="bg-neutral-900 border border-neutral-800 hover:bg-neutral-800 text-neutral-200 flex items-center gap-2 h-9.5 px-4"
+            disabled={isLoading || isRestoring}
+          >
+            <Download className="h-4 w-4 text-purple-400" />
+            Exportar Backup (JSON)
+          </Button>
+
+          <div className="relative">
+            <input
+              type="file"
+              accept=".json"
+              onChange={handleImportBackup}
+              className="hidden"
+              ref={fileInputRef}
+              disabled={isRestoring}
+            />
+            <Button
+              variant="outline"
+              className="border-neutral-800 bg-transparent text-neutral-400 hover:bg-neutral-800 hover:text-white h-9.5 px-4"
+              onClick={triggerFileInput}
+              disabled={isRestoring}
+            >
+              {isRestoring ? (
+                <Loader2 className="h-4 w-4 animate-spin text-purple-500" />
+              ) : (
+                <Upload className="h-4 w-4 text-purple-400" />
+              )}
+              Restaurar Backup
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   )
 }
