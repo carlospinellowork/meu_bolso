@@ -1,0 +1,76 @@
+{
+  "version": "2026.12.1",
+  "updatedAt": "2026-12-08",
+  "notice": "Regras de referência embutidas no app. Não substituem a orientação de um contador nem os canais oficiais; confirme sempre nas fontes.",
+  "rules": [
+    {
+      "id": "das-mei-mensal",
+      "version": "1.0.0",
+      "title": "DAS-MEI mensal",
+      "kind": "das",
+      "appliesTo": "mei",
+      "description": "O DAS-MEI é pago todo mês, até o dia 20, referente à competência do mês anterior (ex.: competência 11/2026 vence em 20/12/2026). O app mantém o dia 20; se cair em dia não útil, confira a data de pagamento no Portal do Empreendedor.",
+      "due": { "frequency": "monthly", "day": 20, "monthOffset": 1 },
+      "confirmation": "confirmada",
+      "sources": [
+        {
+          "label": "Portal do Empreendedor (gov.br)",
+          "url": "https://www.gov.br/empresas-e-negocios/pt-br/empreendedor"
+        }
+      ],
+      "verifiedAt": "2026-12-08"
+    },
+    {
+      "id": "dasn-simei-anual",
+      "version": "1.0.0",
+      "title": "DASN-SIMEI (declaração anual do MEI)",
+      "kind": "dasn_simei",
+      "appliesTo": "mei",
+      "description": "Declaração Anual de Faturamento do MEI, referente ao ano anterior. O prazo usual é 31 de maio do ano seguinte ao do faturamento declarado. Confirme o prazo do ano no Portal do Empreendedor.",
+      "due": { "frequency": "annual", "month": 5, "day": 31, "yearOffset": 1 },
+      "confirmation": "confirmada",
+      "sources": [
+        {
+          "label": "Portal do Empreendedor (gov.br)",
+          "url": "https://www.gov.br/empresas-e-negocios/pt-br/empreendedor"
+        }
+      ],
+      "verifiedAt": "2026-12-08"
+    },
+    {
+      "id": "irpf-anual",
+      "version": "1.0.0",
+      "title": "Declaração anual do IRPF",
+      "kind": "irpf",
+      "appliesTo": "pf",
+      "description": "O prazo de entrega do IRPF é definido pela Receita Federal a cada ano (costuma terminar no fim de maio). A data usada aqui, 29 de maio, é APROXIMADA: confirme o prazo oficial no site da Receita Federal assim que for divulgado.",
+      "due": { "frequency": "annual", "month": 5, "day": 29, "yearOffset": 0 },
+      "confirmation": "pendente_confirmacao",
+      "sources": [
+        {
+          "label": "Receita Federal (gov.br)",
+          "url": "https://www.gov.br/receitafederal/pt-br"
+        }
+      ],
+      "verifiedAt": "2026-12-08"
+    }
+  ],
+  "parameters": [
+    {
+      "id": "mei-limite-faturamento-anual",
+      "version": "1.0.0",
+      "title": "Limite anual de faturamento do MEI",
+      "appliesTo": "mei",
+      "description": "Limite de receita bruta anual do MEI usado como referência no painel da empresa (R$ 81.000,00; proporcional ao número de meses no ano da abertura). O valor pode mudar por lei: confirme no Portal do Empreendedor.",
+      "valueCents": 8100000,
+      "confirmation": "pendente_confirmacao",
+      "sources": [
+        {
+          "label": "Portal do Empreendedor (gov.br)",
+          "url": "https://www.gov.br/empresas-e-negocios/pt-br/empreendedor"
+        }
+      ],
+      "verifiedAt": "2026-12-08"
+    }
+  ]
+}
