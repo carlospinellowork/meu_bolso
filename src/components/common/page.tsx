@@ -21,7 +21,7 @@ export function PageHeader({
   return (
     <header className={cn("flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between", className)}>
       <div className="min-w-0 space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight md:text-[1.75rem]">{title}</h1>
+        <h1 className="text-[1.65rem] font-semibold tracking-[-0.02em] md:text-[2rem]">{title}</h1>
         {description && <p className="text-sm text-muted-foreground">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -144,7 +144,7 @@ export function Stat({
         {Icon && (
           <span
             className={cn(
-              "flex size-7 items-center justify-center rounded-lg bg-muted text-muted-foreground",
+              "flex size-8 items-center justify-center rounded-full bg-muted text-muted-foreground",
               tone === "income" && "bg-income-soft text-income",
               tone === "expense" && "bg-expense-soft text-expense",
               tone === "warning" && "bg-warning-soft text-warning",
@@ -155,7 +155,7 @@ export function Stat({
           </span>
         )}
       </div>
-      <div className="mt-2 text-xl font-semibold tracking-tight tabular md:text-2xl">{value}</div>
+      <div className="mt-3 text-[1.35rem] font-semibold tracking-tight tabular md:text-[1.6rem]">{value}</div>
       {hint && <div className="mt-1 text-xs text-muted-foreground">{hint}</div>}
     </div>
   )
@@ -163,7 +163,7 @@ export function Stat({
 
 export function MonthSwitcher({ value, onChange }: { value: YearMonth; onChange: (m: YearMonth) => void }) {
   return (
-    <div className="inline-flex items-center gap-1 rounded-xl border bg-card p-1">
+    <div className="inline-flex items-center gap-1 rounded-full bg-card p-1 shadow-card">
       <Button variant="ghost" size="icon-sm" aria-label="Mês anterior" onClick={() => onChange(addMonthsYM(value, -1))}>
         <ChevronLeft />
       </Button>
@@ -187,7 +187,7 @@ export function Segmented<T extends string>({
   className?: string
 }) {
   return (
-    <div className={cn("inline-flex rounded-xl bg-muted p-1", className)} role="tablist">
+    <div className={cn("inline-flex rounded-full bg-muted p-1", className)} role="tablist">
       {options.map((o) => (
         <button
           key={o.value}
@@ -196,8 +196,8 @@ export function Segmented<T extends string>({
           aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            "flex-1 rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors",
-            value === o.value && "bg-card text-foreground shadow-sm",
+            "flex-1 rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-all",
+            value === o.value && "bg-card text-foreground shadow-[0_1px_3px_rgb(16_20_45/0.12)] dark:bg-accent dark:text-accent-foreground",
           )}
         >
           {o.label}

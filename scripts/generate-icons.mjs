@@ -11,10 +11,10 @@ await mkdir(out, { recursive: true })
 
 await sharp(svg).resize(192, 192).png().toFile(path.join(out, "icon-192.png"))
 await sharp(svg).resize(512, 512).png().toFile(path.join(out, "icon-512.png"))
-await sharp(svg).resize(180, 180).flatten({ background: "#0F6E5E" }).png().toFile(path.join(out, "apple-touch-icon.png"))
+await sharp(svg).resize(180, 180).flatten({ background: "#14162E" }).png().toFile(path.join(out, "apple-touch-icon.png"))
 // Maskable: fundo cheio, desenho reduzido para a "zona segura" (80%).
 const inner = await sharp(svg).resize(400, 400).png().toBuffer()
-await sharp({ create: { width: 512, height: 512, channels: 4, background: "#0F6E5E" } })
+await sharp({ create: { width: 512, height: 512, channels: 4, background: "#14162E" } })
   .composite([{ input: inner, gravity: "center" }])
   .png()
   .toFile(path.join(out, "maskable-512.png"))

@@ -130,14 +130,14 @@ function CategoriesPanel() {
   const [editing, setEditing] = React.useState<Category | "new" | null>(null)
   const [name, setName] = React.useState("")
   const [kind, setKind] = React.useState<Category["kind"]>("expense")
-  const [color, setColor] = React.useState("#0F6E5E")
+  const [color, setColor] = React.useState("#5048E5")
   const sorted = [...all].sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name, "pt-BR"))
 
   const openEdit = (c: Category | null) => {
     setEditing(c ?? "new")
     setName(c?.name ?? "")
     setKind(c?.kind ?? "expense")
-    setColor(c?.color ?? "#0F6E5E")
+    setColor(c?.color ?? "#5048E5")
   }
   const save = async () => {
     if (!name.trim()) return

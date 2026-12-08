@@ -1,5 +1,5 @@
 import Dexie, { type Table } from "dexie"
-import { DEFAULT_CATEGORIES } from "./catalog"
+import { DEFAULT_CATEGORIES, PREVIOUS_CATEGORY_COLORS } from "./catalog"
 import {
   PF_ENTITY_ID,
   type Account,
@@ -76,6 +76,21 @@ export class MeuBolsoDB extends Dexie {
       obligations: "id, dueDate, kind, ruleKey, [sourceTable+sourceId]",
       settings: "key",
     })
+
+    // v2: nova identidade visual — recolore as categorias padrão ainda com a cor original.
+    this.version(2)
+      .stores({})
+      .upgrade(async (tx) => {
+        const byId = new Map(DEFAULT_CATEGORIES.map((c) => [c.id, c.color]))
+        await tx
+          .table("categories")
+          .toCollection()
+          .modify((c: { id: string; color: string }) => {
+            const prev = PREVIOUS_CATEGORY_COLORS[c.id]
+            const next = byId.get(c.id)
+            if (prev && next && c.color?.toUpperCase() === prev.toUpperCase()) c.color = next
+          })
+      })
 
     this.on("populate", (tx) => {
       const now = new Date().toISOString()

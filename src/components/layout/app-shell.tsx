@@ -12,7 +12,7 @@ import { BackupReminder } from "./backup-reminder"
 function Brand() {
   return (
     <Link href="/" className="flex items-center gap-2.5 px-2">
-      <span className="flex size-8 items-center justify-center rounded-[10px] bg-primary text-primary-foreground">
+      <span className="flex size-9 items-center justify-center rounded-xl bg-hero text-highlight">
         <svg viewBox="0 0 512 512" className="size-5" aria-hidden>
           <path
             d="M136 150h240v150c0 52-54 92-120 112-66-20-120-60-120-112z"
@@ -37,7 +37,7 @@ function SideLink({ item, pathname }: { item: NavItem; pathname: string }) {
       href={item.href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13.5px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+        "flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13.5px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
         active && "bg-sidebar-accent text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
       )}
     >
@@ -49,7 +49,7 @@ function SideLink({ item, pathname }: { item: NavItem; pathname: string }) {
 
 function Sidebar({ pathname }: { pathname: string }) {
   return (
-    <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r bg-sidebar md:flex">
+    <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar md:flex">
       <div className="px-3 pt-5 pb-4">
         <Brand />
       </div>
@@ -103,20 +103,21 @@ function BottomNav({ pathname }: { pathname: string }) {
         href={item.href}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "flex flex-1 flex-col items-center gap-0.5 py-1.5 text-[11px] font-medium text-muted-foreground",
-          active && "text-primary",
+          "relative flex flex-1 flex-col items-center gap-0.5 py-1.5 text-[10.5px] font-medium text-hero-foreground/55 transition-colors",
+          active && "text-hero-foreground",
         )}
       >
         <Icon className="size-[22px]" strokeWidth={active ? 2 : 1.75} />
         {item.label}
+        {active && <span className="absolute -bottom-0.5 size-1 rounded-full bg-highlight" />}
       </Link>
     )
   }
 
   return (
     <>
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 backdrop-blur-md md:hidden pb-safe">
-        <div className="mx-auto flex max-w-lg items-end px-2 pt-1.5 pb-1">
+      <nav className="fixed inset-x-0 bottom-0 z-40 px-3 md:hidden pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto flex max-w-lg items-center rounded-[26px] bg-hero px-2 py-2 shadow-[0_12px_32px_-8px_rgb(16_20_45/0.45)]">
           {tab(MOBILE_PRIMARY[0])}
           {tab(MOBILE_PRIMARY[1])}
           <div className="flex flex-1 justify-center">
@@ -124,7 +125,7 @@ function BottomNav({ pathname }: { pathname: string }) {
               type="button"
               aria-label="Adicionar"
               onClick={() => setQuickOpen(true)}
-              className="-mt-3 flex size-13 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/25 active:scale-95 transition-transform"
+              className="flex size-12 items-center justify-center rounded-full bg-highlight text-highlight-foreground active:scale-95 transition-transform"
             >
               <Plus className="size-6" strokeWidth={2.25} />
             </button>
@@ -134,12 +135,13 @@ function BottomNav({ pathname }: { pathname: string }) {
             type="button"
             onClick={() => setMoreOpen(true)}
             className={cn(
-              "flex flex-1 flex-col items-center gap-0.5 py-1.5 text-[11px] font-medium text-muted-foreground",
-              !primaryActive && "text-primary",
+              "relative flex flex-1 flex-col items-center gap-0.5 py-1.5 text-[10.5px] font-medium text-hero-foreground/55",
+              !primaryActive && "text-hero-foreground",
             )}
           >
             <LayoutGrid className="size-[22px]" strokeWidth={!primaryActive ? 2 : 1.75} />
             Mais
+            {!primaryActive && <span className="absolute -bottom-0.5 size-1 rounded-full bg-highlight" />}
           </button>
         </div>
       </nav>
@@ -150,9 +152,9 @@ function BottomNav({ pathname }: { pathname: string }) {
             <button
               key={a.href}
               onClick={() => go(a.href)}
-              className="flex items-center gap-3 rounded-xl border bg-card p-3 text-left active:bg-muted"
+              className="flex items-center gap-3 rounded-2xl border bg-card p-3 text-left active:bg-muted"
             >
-              <span className="flex size-10 items-center justify-center rounded-xl bg-accent text-accent-foreground">
+              <span className="flex size-11 items-center justify-center rounded-full bg-accent text-accent-foreground">
                 <a.icon className="size-5" strokeWidth={1.75} />
               </span>
               <span>
@@ -213,7 +215,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <SETTINGS_ITEM.icon className="size-5" strokeWidth={1.75} />
           </Link>
         </header>
-        <main className="flex-1 pb-28 md:pb-10">
+        <main className="flex-1 pb-32 md:pb-10">
           <div className="mx-auto w-full max-w-6xl space-y-6 px-4 pt-5 md:px-8 md:pt-8">
             <BackupReminder />
             {children}

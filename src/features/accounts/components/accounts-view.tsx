@@ -207,7 +207,7 @@ function AccountSheet({ id, initial, onClose }: { id: string | null; initial: Ac
         ...d,
         name: d.name.trim(),
         institution: d.institution?.trim() || undefined,
-        color: useColor ? d.color || "#0F6E5E" : undefined,
+        color: useColor ? d.color || "#5048E5" : undefined,
       })
       toast.success(id ? "Conta atualizada" : "Conta criada")
       onClose()
@@ -255,7 +255,7 @@ function AccountSheet({ id, initial, onClose }: { id: string | null; initial: Ac
           </NativeSelect>
         </Field>
         <Checkbox checked={useColor} onChange={setUseColor} label="Usar cor de identificação" />
-        {useColor && <Input type="color" className="h-11 w-20 p-1" value={d.color || "#0F6E5E"} onChange={(e) => set("color", e.target.value)} />}
+        {useColor && <Input type="color" className="h-11 w-20 p-1" value={d.color || "#5048E5"} onChange={(e) => set("color", e.target.value)} />}
       </div>
     </Sheet>
   )

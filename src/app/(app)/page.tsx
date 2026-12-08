@@ -120,45 +120,51 @@ export default function HomePage() {
 
       {/* Saldo em destaque + gasto diário seguro */}
       <div className="grid gap-3 lg:grid-cols-3">
-        <section className="rounded-2xl bg-primary p-5 text-primary-foreground lg:col-span-2">
-          <div className="flex items-start justify-between gap-4">
+        <section className="relative overflow-hidden rounded-[28px] bg-hero p-6 text-hero-foreground lg:col-span-2">
+          {/* formas decorativas discretas */}
+          <div aria-hidden className="pointer-events-none absolute -top-24 -right-16 size-64 rounded-full bg-primary/40 blur-3xl" />
+          <div aria-hidden className="pointer-events-none absolute -bottom-20 right-24 size-40 rounded-full bg-highlight/15 blur-2xl" />
+          <div className="relative flex items-start justify-between gap-4">
             <div>
-              <div className="text-sm opacity-80">Saldo projetado</div>
-              <div className="mt-1 text-3xl font-semibold tracking-tight tabular md:text-4xl">{formatMoney(s.projected)}</div>
-              <div className="mt-1 text-xs opacity-75">
+              <div className="flex items-center gap-2 text-sm text-hero-foreground/70">
+                <span className="size-2 rounded-full bg-highlight" /> Saldo projetado
+              </div>
+              <div className="mt-2 text-[2.4rem] leading-none font-semibold tracking-[-0.03em] tabular md:text-5xl">{formatMoney(s.projected)}</div>
+              <div className="mt-2 text-xs text-hero-foreground/60">
                 Receitas do mês − despesas do mês − despesas de {formatMonthShort(addMonthsYM(month, 1))}
               </div>
             </div>
-            <Wallet className="size-6 opacity-70" strokeWidth={1.75} />
+            <span className="flex size-10 items-center justify-center rounded-full bg-white/10">
+              <Wallet className="size-5" strokeWidth={1.75} />
+            </span>
           </div>
-          <div className="mt-5 grid grid-cols-3 gap-3 border-t border-white/15 pt-4 text-sm">
-            <div>
-              <div className="flex items-center gap-1 text-xs opacity-75">
-                <ArrowDownLeft className="size-3.5" /> Receitas
+          <div className="relative mt-6 grid grid-cols-3 gap-2">
+            {[
+              { label: "Receitas", value: s.income, icon: ArrowDownLeft },
+              { label: "Despesas", value: s.expense, icon: ArrowUpRight },
+              { label: "Próx. mês", value: s.nextMonthExpense, icon: CalendarClock },
+            ].map((x) => (
+              <div key={x.label} className="rounded-2xl bg-white/[0.07] px-3 py-2.5">
+                <div className="flex items-center gap-1 text-[11px] text-hero-foreground/65">
+                  <x.icon className="size-3.5" /> {x.label}
+                </div>
+                <div className="mt-0.5 truncate text-sm font-semibold tabular md:text-base">{formatMoney(x.value)}</div>
               </div>
-              <div className="font-semibold tabular">{formatMoney(s.income)}</div>
-            </div>
-            <div>
-              <div className="flex items-center gap-1 text-xs opacity-75">
-                <ArrowUpRight className="size-3.5" /> Despesas
-              </div>
-              <div className="font-semibold tabular">{formatMoney(s.expense)}</div>
-            </div>
-            <div>
-              <div className="text-xs opacity-75">Próx. mês</div>
-              <div className="font-semibold tabular">{formatMoney(s.nextMonthExpense)}</div>
-            </div>
+            ))}
           </div>
         </section>
 
-        <section className="flex flex-col justify-between rounded-2xl border bg-card p-5">
+        <section className="flex flex-col justify-between rounded-[28px] bg-highlight p-6 text-highlight-foreground">
           <div>
-            <div className="text-sm text-muted-foreground">Gasto diário seguro</div>
-            <div className="mt-1 text-3xl font-semibold tracking-tight tabular">{formatMoney(s.safeDaily)}</div>
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium opacity-75">Gasto diário seguro</span>
+              <span className="rounded-full bg-black/10 px-2.5 py-1 text-[11px] font-semibold">{s.daysToPayday} dias</span>
+            </div>
+            <div className="mt-3 text-[2.4rem] leading-none font-semibold tracking-[-0.03em] tabular">{formatMoney(s.safeDaily)}</div>
+            <div className="mt-1 text-sm opacity-70">por dia até {formatDateShort(s.nextPayday)}</div>
           </div>
-          <p className="mt-3 text-xs text-muted-foreground">
-            Saldo livre de <strong className="text-foreground">{formatMoney(s.free)}</strong> dividido pelos{" "}
-            <strong className="text-foreground">{s.daysToPayday} dias</strong> até o próximo salário ({formatDateShort(s.nextPayday)}).
+          <p className="mt-4 text-xs opacity-70">
+            Saldo livre de <strong className="opacity-100">{formatMoney(s.free)}</strong> dividido pelos dias até o próximo salário.
           </p>
         </section>
       </div>
@@ -262,8 +268,8 @@ export default function HomePage() {
                   contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 12, fontSize: 12 }}
                   formatter={(v) => formatMoney(Math.round(Number(v) * 100))}
                 />
-                <Bar dataKey="Receitas" fill="var(--chart-1)" radius={[6, 6, 0, 0]} maxBarSize={28} />
-                <Bar dataKey="Despesas" fill="var(--chart-2)" radius={[6, 6, 0, 0]} maxBarSize={28} />
+                <Bar dataKey="Receitas" fill="var(--chart-1)" radius={[8, 8, 8, 8]} maxBarSize={22} />
+                <Bar dataKey="Despesas" fill="var(--chart-2)" radius={[8, 8, 8, 8]} maxBarSize={22} />
               </BarChart>
             </ResponsiveContainer>
           </div>
